@@ -13,7 +13,7 @@ const report = JSON.stringify({ summary: 'Adds sum.', criteria: [{ n: 1, how: 'a
 const settings = {
   maxRounds: 3, maxTestCycles: 2, protected: ['.claude/', '.github/', '.git/', '.env', '.dev.vars', 'LICENSE'],
   products: {
-    demo: { repo: 'https://example.com/x/Demo', protected: ['wrangler.jsonc'], addOnly: ['migrations/'], tests: ['tests/'], checks: [{ name: 'Tests', command: 'node tests/a.mjs', timeoutSeconds: 20 }] },
+    demo: { repo: 'https://example.com/x/Demo', protected: ['wrangler.jsonc'], addOnly: ['migrations/'], tests: ['tests/'], environments: ['staging', 'production'].map((name) => ({ name, url: 'http://127.0.0.1:9', deploys: 'd', migrations: 'm', pages: [{ path: '/' }] })), checks: [{ name: 'Tests', command: 'node tests/a.mjs', timeoutSeconds: 20 }] },
     other: { repo: 'https://example.com/x/Other' },
   },
 }
@@ -41,8 +41,9 @@ function repo(t, where = 'products/demo') {
   const guard = (tool_name, tool_input, agent_type = 'max') =>
     exec(home)('node', ['.claude/company/guard.mjs'], typeof tool_name === 'string' ? JSON.stringify({ tool_name, tool_input, agent_type, cwd: home }) : 'not json').code
   const plan = (args, input) => exec(home)('node', ['.claude/company/plan.mjs', ...args], input)
+  const ops = (args, input) => exec(home)('node', ['.claude/company/ops.mjs', ...args], input)
   const open = () => job(['new'], scope).out.match(/^Job (\S+)/)[1]
-  return { home, dir, run, put, job, plan, guard, open }
+  return { home, dir, run, put, job, plan, ops, guard, open }
 }
 
 test('a job goes from scope to handoff on its own branch', (t) => {
@@ -285,4 +286,39 @@ test('a cancelled job frees its slice', (t) => {
 
 test('status says so when there is nothing yet', (t) => {
   assert.match(repo(t).plan(['status']).out, /Nothing recorded yet/)
+})
+
+const step = (environment, action = 'deploy') => ({ environment, who: 'owner', action, check: 'it works' })
+const deployment = (steps, rollback = ['go back']) => JSON.stringify({ steps, rollback })
+
+test('a deployment plan needs every environment in order, each migration and a way back', (t) => {
+  const r = repo(t), id = r.open()
+  r.put('src.txt', 'good'); r.put('migrations/0002_more.sql', '-- two')
+  r.job(['verify', id]); r.job(['handoff', id], report)
+  assert.match(r.ops(['facts', id]).out, /not ready_for_release/)
+  r.job(['test', id]); r.job(['result', id], tested(['pass', 'not_tested']))
+  assert.match(r.ops(['facts', id]).out, /passed_with_gaps[\s\S]*2\. docs[\s\S]*0002_more\.sql/)
+  const m = 'apply 0002_more.sql'
+  assert.match(r.ops(['deploy', id], deployment([step('production', m)])).out, /no step for staging/)
+  assert.match(r.ops(['deploy', id], deployment([step('production', m), step('staging', m)])).out, /goes back to staging/)
+  assert.match(r.ops(['deploy', id], deployment([step('staging', m), step('production')])).out, /No production step names/)
+  assert.match(r.ops(['deploy', id], deployment([step('staging', m), step('production', m)], [])).out, /way back/)
+  assert.equal(r.ops(['deploy', id], deployment([step('staging', m), step('production', m)])).code, 0)
+  assert.match(readFileSync(join(r.home, `jobs/${id}/3-operations.md`), 'utf8'), /Nothing has been deployed/)
+})
+
+test('a page that cannot be reached is not reported as down', (t) => {
+  const v = repo(t).ops(['live', 'demo', 'staging'])
+  assert.equal(v.code, 2)
+  assert.match(v.out, /NOT CHECKED staging/)
+  assert.match(v.out, /0 FAIL/)
+})
+
+test('open incidents show in the status until they are resolved', (t) => {
+  const r = repo(t)
+  const id = r.ops(['incident'], JSON.stringify({ product: 'demo', environment: 'production', title: 'Login fails', severity: 'high', since: '9:00', observed: 'x', impact: 'y', containment: 'z' })).out.match(/^Incident (\S+)/)[1]
+  assert.match(r.plan(['status']).out, /OPEN INCIDENT .*Login fails/)
+  assert.match(r.ops(['resolve', id], '{"cause":"a"}').out, /"fix" is missing/)
+  assert.equal(r.ops(['resolve', id], '{"cause":"a","fix":"b","prevention":"c"}').code, 0)
+  assert.match(r.plan(['status']).out, /Nothing recorded yet/)
 })

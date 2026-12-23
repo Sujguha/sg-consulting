@@ -47,4 +47,4 @@ Then tell the owner in plain language: the verdict, the defects by severity, wha
 - **passed_with_gaps**: ask the owner to try the untested criteria. Do not call the job tested before that.
 - **needs_owner**: it has failed too often. Say what keeps failing and suggest a way forward.
 
-Ask before pushing. Never merge or deploy: the release decision comes next, and it is the owner's.
+Ask before pushing. For a passed job, name the next step: `/deploy-plan <id>`. Never merge or deploy: the release decision is the owner's.

@@ -28,7 +28,7 @@ export const waitingFor = (id, n) =>
 
 const WHO = {
   in_development: 'Max (developer)', verified: 'Coordinator, to write the handoff', ready_for_test: 'Tess (tester), start with /test-job',
-  in_test: 'Tess (tester)', ready_for_release: 'OWNER, to decide on the release', needs_owner: 'OWNER, it failed too often or touched a protected file',
+  in_test: 'Tess (tester)', ready_for_release: 'OWNER, to decide on the release (/deploy-plan prepares it)', needs_owner: 'OWNER, it failed too often or touched a protected file',
 }
 
 const commands = {
@@ -124,12 +124,14 @@ ${bullets(plan.needsOwner)}
   status() {
     const work = allJobs()
     const briefs = records(plans, 'brief.json')
-    if (!work.length && !briefs.length) return console.log('Nothing recorded yet.')
+    const open = records(join(company, 'incidents'), 'incident.json').filter((x) => x.status === 'open')
+    if (!work.length && !briefs.length && !open.length) return console.log('Nothing recorded yet.')
     const line = (j) => {
       const days = Math.floor((Date.now() - Date.parse(j.log.at(-1).at)) / 86400000)
       const last = j.tests?.at(-1)
       return `  - job ${j.id} "${j.title}": ${j.status}${WHO[j.status] ? `; next: ${WHO[j.status]}` : ''}; checks run ${j.rounds.length}, test runs ${j.tests?.length ?? 0}${last ? ` (last: ${last.verdict}, defects ${last.defects.length})` : ''}; last activity ${days === 0 ? 'less than a day' : `${days} day(s)`} ago`
     }
+    for (const x of open) console.log(`OPEN INCIDENT ${x.id} "${x.title}" (${x.product}, ${x.environment}, ${x.severity}), since ${x.since}`)
     for (const b of briefs) {
       const plan = loadSchedule(b.id)
       console.log(`Brief ${b.id} "${b.title}" (${b.product})${plan ? '' : '; NOT PLANNED YET'}`)

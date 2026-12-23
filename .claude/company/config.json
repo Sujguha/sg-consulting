@@ -11,7 +11,33 @@
       "protected": ["wrangler.jsonc"],
       "addOnly": ["migrations/"],
       "tests": ["tests/"],
-      "flag": { "public/privacy.html": "privacy policy text changed", "package.json": "dependencies or version changed" }
+      "flag": { "public/privacy.html": "privacy policy text changed", "package.json": "dependencies or version changed" },
+      "environments": [
+        {
+          "name": "staging",
+          "url": "https://chartwright-staging.sujoy-guha2.workers.dev",
+          "deploys": "GitHub Actions, on every push to the staging branch (after a pull request main to staging)",
+          "migrations": "applied automatically by that workflow",
+          "pages": [
+            { "path": "/", "contains": "Chartwright" },
+            { "path": "/app", "contains": "Chartwright" },
+            { "path": "/privacy", "contains": "Privacy" },
+            { "path": "/api/waitlist", "status": 405 }
+          ]
+        },
+        {
+          "name": "production",
+          "url": "https://chartwright.de",
+          "deploys": "Cloudflare builds from the main branch",
+          "migrations": "applied by hand in the D1 Console; see the product's CLAUDE.md before using wrangler",
+          "pages": [
+            { "path": "/", "contains": "Chartwright" },
+            { "path": "/app", "contains": "Chartwright" },
+            { "path": "/privacy", "contains": "Privacy" },
+            { "path": "/api/waitlist", "status": 405 }
+          ]
+        }
+      ]
     }
   }
 }
