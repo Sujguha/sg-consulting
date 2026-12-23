@@ -5,8 +5,6 @@
   const REPO = 'Sujguha/sg-consulting'
   const DATA = `https://api.github.com/repos/${REPO}/contents/index.json?ref=records`
   const NOTES = `https://github.com/${REPO}/blob/records/`
-  // The owner's private room, where Dom and Sam work on the page. Only the owner can open it.
-  const ROOM = 'https://claude.ai/artifact/U1EbL7A8iR5M1hnQCj5jNX'
   const $ = (id) => document.getElementById(id)
   const store = {
     get: (k) => { try { return localStorage.getItem(k) } catch { return null } },
@@ -23,12 +21,6 @@
   const link = (command) => `https://claude.ai/code/new?repo=${REPO}&q=${encodeURIComponent(command)}`
   const go = (label, command, quiet) => h('a', { class: `go${quiet ? ' quiet' : ''}`, href: link(command), target: '_blank', rel: 'noopener' }, label)
   const copy = (command) => h('button', { type: 'button', class: 'quiet', on: () => navigator.clipboard.writeText(command).then(() => toast('Command copied'), () => toast(command)) }, 'Copy command')
-  // From the public page: into the private room, with the idea on the clipboard, since a link cannot carry it.
-  const enter = (label, idea) => {
-    const a = h('a', { class: 'go', href: ROOM, target: '_blank', rel: 'noopener' }, label)
-    a.addEventListener('click', () => { const t = idea?.().trim(); if (t) navigator.clipboard?.writeText(t).then(() => toast('Your idea is copied. Paste it in the room.'), () => {}) })
-    return a
-  }
   let timer
   const toast = (t) => { $('toast').textContent = t; clearTimeout(timer); timer = setTimeout(() => ($('toast').textContent = ''), 4000) }
   const ago = (iso) => {
@@ -53,7 +45,8 @@
   })
   // Where the page may ask Claude, Dom and Sam start right here instead.
   const begin = (kind, idea, brief) => {
-    if (Live.state() !== 'ready') return toast(Live.state() === 'connecting' ? 'Still connecting, try again in a moment' : 'Claude cannot be reached from here')
+    if (Live.state() === 'locked') return door(() => begin(kind, idea, brief))
+    if (Live.state() !== 'ready') return toast(Live.state() === 'connecting' ? 'Still connecting, try again in a moment' : 'Dom and Sam are not connected yet')
     const product = $('product').value || data.products[0]
     if (kind === 'brief') { $('idea').value = ''; keep() }
     if (dialog.open) dialog.close()
@@ -68,7 +61,7 @@
     a.addEventListener('click', () => setTimeout(() => Live.sentToMax(brief, n), 60))
     return a
   }
-  const tracked = (label, kind, command, title, quiet, brief) => { if (Live.on) return here(label, quiet, () => begin(kind, '', brief)); const a = go(label, command, quiet); follow(a, kind, () => command, () => title); return a }
+  const tracked = (label, kind, command, title, quiet, brief) => { if (Live.on && (!brief || Live.has(brief))) return here(label, quiet, () => begin(kind, '', brief)); const a = go(label, command, quiet); follow(a, kind, () => command, () => title); return a }
 
   // Where a job stands: the stop on the track, what to say, and the next command.
   const last = (j) => j.tests.at(-1)
@@ -118,7 +111,7 @@
         const job = jobOf(s.n)
         const wait = s.dependsOn.filter((d) => jobOf(d)?.status !== 'released' && !b.slices.find((x) => x.n === d)?.sentAt)
         const text = s.sentAt ? `Given to Max ${ago(s.sentAt)}, he works in Claude Code` : job ? (job.status === 'released' ? 'Released' : `${s.size ? `Size ${s.size}, with` : 'With'} ${stand(job).who.replace('You', 'you')}`) : wait.length ? `${s.size ? `Size ${s.size}. ` : ''}Waits until slice ${wait.join(' and ')} is released` : s.size ? `Size ${s.size}, can start` : 'Can start'
-        return h('li', null, h('div', null, `${s.n}. ${s.title}`, h('span', null, text)), !job && !wait.length && (Live.on && !window.SHOW_SAMPLE ? toMax(b.id, s.n, s.sentAt ? 'Open Max again' : 'Give it to Max', true) : go('Start with Max', `/develop ${b.id} ${s.n}`, true)))
+        return h('li', null, h('div', null, `${s.n}. ${s.title}`, h('span', null, text)), !job && !wait.length && (Live.has(b.id) ? toMax(b.id, s.n, s.sentAt ? 'Open Max again' : 'Give it to Max', true) : go('Start with Max', `/develop ${b.id} ${s.n}`, true)))
       })),
       !b.planned && b.slices.length > 1 && h('div', { class: 'row' }, tracked('Let Sam plan the order', 'plan', `/plan-work ${b.id}`, b.title, false, b.id)))
   }
@@ -181,7 +174,7 @@
     if (Live.on && !window.SHOW_SAMPLE) {
       if (Live.draw($('follow'), code, { max: toMax })) return
       const wait = Live.state() === 'connecting'
-      return void $('follow').replaceChildren(h('div', { class: 'wrap' }, h('a', { class: 'back', href: '#the-room' }, 'Back to the room'), h('h1', null, wait ? 'Opening the conversation' : 'Nothing here'), h('p', { class: 'empty' }, wait ? 'One moment.' : 'This conversation does not exist, or it could not be loaded.')))
+      if (!requests(d).some((r) => r.code === code)) return void $('follow').replaceChildren(h('div', { class: 'wrap' }, h('a', { class: 'back', href: '#the-room' }, 'Back to the room'), h('h1', null, wait ? 'Opening the conversation' : 'Nothing here'), h('p', { class: 'empty' }, wait ? 'One moment.' : Live.state() === 'locked' ? 'Enter your access code to see this conversation.' : 'This conversation does not exist, or it could not be loaded.'), Live.state() === 'locked' && here('Enter the code', false, () => door())))
     }
     const x = requests(d).find((r) => r.code === code)
     const mine = sent().find((r) => r.code === code)
@@ -292,7 +285,7 @@
     const ask = (labelText, holder, buttons) => {
       const box = h('textarea', { id: 'chat-text', rows: 3, maxlength: 3000, placeholder: holder })
       box.value = $('idea').value
-      const links = buttons.map(([label, c, needs], i) => { if (c === 'brief' && Live.on) return [here(label, false, () => (box.value.trim() ? begin('brief', box.value.trim()) : (box.focus(), toast('Write something first')))), c]; if (c === 'brief') return [enter(label, () => box.value), c]; const a = go(label, '/', i > 0); a.addEventListener('click', (e) => { if (needs && !box.value.trim()) { e.preventDefault(); box.focus(); toast('Write something first') } }); return [a, c] })
+      const links = buttons.map(([label, c, needs], i) => { if (c === 'brief' && Live.on) return [here(label, false, () => (box.value.trim() ? begin('brief', box.value.trim()) : (box.focus(), toast('Write something first')))), c]; const a = go(label, '/', i > 0); a.addEventListener('click', (e) => { if (needs && !box.value.trim()) { e.preventDefault(); box.focus(); toast('Write something first') } }); return [a, c] })
       const set = () => { for (const [a, c] of links) if (c !== 'brief') a.href = link(command(c, box.value)) }
       box.addEventListener('input', () => { $('idea').value = box.value; keep(); set() }); set()
       return [h('label', { for: 'chat-text' }, labelText), box, h('div', { class: 'row' }, links.map(([a]) => a))]
@@ -301,7 +294,7 @@
       dom: () => ask('What is the idea?', 'People want to share a dashboard as a PDF', [['Talk to Dom', 'brief', true]]),
       max: () => ask('What should I build?', 'Show a clear message when an uploaded file is empty', [['Give it to Max', 'develop', true]]),
       otto: () => ask('What did you notice? (optional)', 'The upload has been slow since this morning', [['Check the live product', 'check-live', false]]),
-      sam: () => [h('div', { class: 'row' }, !Live.on && enter('Talk to Sam'), tracked(Live.on ? 'Ask for a status report' : 'Status of all jobs, in Claude Code', 'report', '/team-status', 'Status report', !Live.on), data.briefs.filter((b) => !b.planned && b.slices.length > 1).map((b) => tracked(`Plan "${b.title}"`, 'plan', `/plan-work ${b.id}`, b.title, true, b.id)))],
+      sam: () => [h('div', { class: 'row' }, tracked('Ask for a status report', 'report', '/team-status', 'Status report'), data.briefs.filter((b) => !b.planned && b.slices.length > 1).map((b) => tracked(`Plan "${b.title}"`, 'plan', `/plan-work ${b.id}`, b.title, true, b.id)))],
       charlie: () => [h('div', { class: 'row' }, go('Standup', '/charlie standup'), go('Retro', '/charlie retro', true), go('Release train', '/charlie train', true))],
       blue: () => [h('div', { class: 'row' }, h('a', { class: 'go', href: 'https://blue.sg-consulting.store/', target: '_blank', rel: 'noopener' }, 'Open Blue'))],
       tess: () => [],
@@ -351,7 +344,7 @@
   const command = (c, idea = $('idea').value) => `/${c} ${$('product').value || data.products[0]}${idea.trim() ? ` ${idea.trim()}` : ''}`
   const needIdea = (e) => { if (!$('idea').value.trim()) { e.preventDefault(); $('idea').focus(); toast('Write down what you want first') } }
   const links = [['brief', 'dom', 'Talk to Dom'], ['develop', 'max', 'Straight to Max']].map(([c, id, label], i) => {
-    const a = c === 'brief' && Live.on ? here(label, false, () => ($('idea').value.trim() ? begin('brief', $('idea').value.trim()) : ($('idea').focus(), toast('Write down what you want first')))) : c === 'brief' ? enter(label, () => $('idea').value) : go(label, '/', i > 0)
+    const a = c === 'brief' && Live.on ? here(label, false, () => ($('idea').value.trim() ? begin('brief', $('idea').value.trim()) : ($('idea').focus(), toast('Write down what you want first')))) : go(label, '/', i > 0)
     a.prepend(Crew.head(id))
     if (c !== 'brief') a.addEventListener('click', needIdea)
     $('ways').append(a)
@@ -367,16 +360,36 @@
   $('blue').append(Crew.head('blue'), 'Blue, release manager.')
   $('blue').addEventListener('click', () => chat('blue'))
 
+  // The access code of the owner's service, asked once per device.
+  let after
+  const connect = () => Live.init(() => {
+    if (!window.SHOW_SAMPLE) load(false)
+    if (!$('door').open || Live.state() === 'connecting') return
+    if (Live.state() === 'ready') { $('door').close(); const go = after; after = null; go?.() } else $('door-bad').textContent = Live.state() === 'locked' ? 'This code is not right.' : Live.problem() === 'too_many_tries' ? 'Too many wrong codes. Try again in 15 minutes.' : 'The service cannot be reached. Try again in a minute.'
+  }, () => (shown?.jobs ?? []).map((j) => ({ id: j.id, title: j.title, product: j.product, status: j.status, tests: j.tests.map((t) => t.verdict), last: j.log.at(-1) })))
+  const door = (then) => { after = then; $('door-bad').textContent = ''; $('door-code').value = ''; if (dialog.open) dialog.close(); $('door').showModal() }
+  $('door-f').addEventListener('submit', (e) => { e.preventDefault(); $('door-bad').textContent = ''; Service.setCode($('door-code').value.trim()); connect() })
+  $('door-no').addEventListener('click', () => $('door').close())
+  $('leave').addEventListener('click', () => { Service.setCode(''); location.reload() })
+
   const EMPTY = data
   const say = (t) => { $('notice').textContent = t; $('notice').hidden = !t }
   let shown
-  async function load() {
+  // What Dom and Sam do here, together with the jobs from the records.
+  const merged = () => {
+    const base = shown ?? EMPTY
+    if (!Live.on) return base
+    const l = Live.data([])
+    return { ...base, products: [...base.products, 'new'], briefs: [...base.briefs, ...l.briefs], activity: [...(base.activity ?? []), ...l.activity] }
+  }
+  async function load(records = true) {
     $('sample').textContent = window.SHOW_SAMPLE ? 'Back to the real room' : 'Show a sample day'
     if (Live.on && !window.SHOW_SAMPLE) {
       const s = Live.state()
-      $('state').textContent = { connecting: 'Connecting', ready: 'Dom and Sam are here', unavailable: 'Not connected' }[s]
-      say(s === 'unavailable' ? 'Dom and Sam cannot work here right now. Open this page in Claude while signed in, then reload it.' : '')
-      return render(Live.data(['chartwright', 'new']))
+      $('state').textContent = { connecting: 'Connecting', ready: 'Dom and Sam are here', locked: 'Dom and Sam wait for your code', unavailable: 'Dom and Sam are not connected' }[s]
+      $('leave-p').hidden = Live.artifact || s !== 'ready'
+      say(s !== 'unavailable' ? '' : Live.artifact ? 'Dom and Sam cannot work here right now. Open this page in Claude while signed in, then reload it.' : Live.problem() === 'too_many_tries' ? 'Too many wrong codes. Try again in 15 minutes.' : 'Dom and Sam are not connected. Their service is not set up yet or cannot be reached. The README of the repository says how to set it up.')
+      if (Live.artifact || !records) return render(merged())
     }
     if (window.SHOW_SAMPLE) { $('state').textContent = 'Sample day'; say('This is a sample day with made-up jobs. The buttons are real: they open Claude Code with the command filled in.'); return render(window.SAMPLE) }
     try {
@@ -384,23 +397,25 @@
       const r = await fetch(DATA, { cache: 'no-cache', headers: { Accept: 'application/vnd.github.raw+json', ...(key && { Authorization: `Bearer ${key}` }) } })
       left = Number(r.headers.get('x-ratelimit-remaining') ?? 60)
       if (r.status === 404) {
+        if (Live.on) return render(merged())
         say(key ? 'GitHub finds no records with this token. Check that it can read this repository.' : 'Jobs appear here with the first brief. If the repository is private, add a token below.')
         $('state').textContent = 'No jobs yet'
         return shown ?? render(EMPTY)
       }
       if (!r.ok) throw Error(r.status === 401 ? 'GitHub does not accept the token. Save a new one below.' : r.status === 403 || r.status === 429 ? 'GitHub limits how often this page may read. Wait a few minutes, then refresh.' : `GitHub answered with error ${r.status}. Refresh in a few minutes.`)
       shown = await r.json()
-      say('')
-      $('state').textContent = `Updated ${new Date().toLocaleTimeString([], { timeStyle: 'short' })}`
-      render(shown)
+      if (!Live.on) say('')
+      if (!Live.on) $('state').textContent = `Updated ${new Date().toLocaleTimeString([], { timeStyle: 'short' })}`
+      render(merged())
     } catch (e) {
+      if (Live.on) { if (e.message !== 'Failed to fetch') toast(e.message); return render(merged()) }
       $('state').textContent = shown ? 'Showing the last known state' : 'Records not loaded'
       say(e instanceof TypeError ? 'GitHub could not be reached. Check your connection, then refresh.' : e.message)
       if (!shown) render(EMPTY)
     }
   }
   $('repo-n').textContent = REPO
-  $('refresh').addEventListener('click', load)
+  $('refresh').addEventListener('click', () => load())
   $('sample').hidden = !!window.PREVIEW
   $('sample').addEventListener('click', () => { window.SHOW_SAMPLE = !window.SHOW_SAMPLE; load(); scrollTo({ top: 0 }) })
   $('key-save').addEventListener('click', () => { store.set('key', $('key').value.trim()); $('key').value = ''; toast('Token saved in this browser'); load() })
@@ -409,13 +424,12 @@
   // A progress page looks more often, and slows down before GitHub's limit is used up.
   let left = 60
   const next = () => setTimeout(() => { if (document.visibilityState === 'visible') load(); next() }, store.get('key') ? 10000 : left < 12 ? 300000 : $('follow').hidden ? 120000 : 30000)
-  if (!Live.on) next()
-  addEventListener('hashchange', () => { render(window.SHOW_SAMPLE ? window.SAMPLE : data); if (Live.on || !$('follow').hidden) load() })
+  if (!Live.artifact) next()
+  addEventListener('hashchange', () => { render(window.SHOW_SAMPLE ? window.SAMPLE : data); if (!$('follow').hidden) load(!Live.on) })
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && load())
   if (Live.on) {
-    $('hint').textContent = 'Dom works right here and you can watch. Max needs a computer to build, so his part opens Claude Code.'
-    $('settings').hidden = $('refresh').hidden = true
-    Live.init(() => { if (!window.SHOW_SAMPLE) load() })
+    if (Live.artifact) $('settings').hidden = $('refresh').hidden = true
+    connect()
   }
   load()
 }

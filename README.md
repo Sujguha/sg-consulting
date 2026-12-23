@@ -19,15 +19,29 @@ The company lives in this repository. Each product keeps its own repository and 
 
 ## Control room
 
-The [control room](https://sujguha.github.io/sg-consulting/) shows the crew as robots at their stations. Jobs travel along a belt from one to the next, and tapping a robot gives it work. Dom and Sam open the owner's private room, described below. The other buttons open Claude Code with the command filled in; you check it and send it. It is a plain web page in [`docs/`](docs/) that reads the `records` branch and stores nothing.
+The [control room](https://sujguha.github.io/sg-consulting/) shows the crew as robots at their stations. Jobs travel along a belt from one to the next, and tapping a robot gives it work. It is a plain web page in [`docs/`](docs/).
+
+Dom and Sam work on the page itself: you write to them, watch what they read, answer their questions in a form and approve the brief or plan. Max, Tess, Otto and Charlie open Claude Code with the command filled in, because they need a computer to build and test.
 
 To switch it on once: Settings > Pages > Deploy from a branch > `main` and `/docs` > Save.
 
-### Working with Dom and Sam on the page
+### The service behind Dom and Sam
 
-A private version of the room lets Dom and Sam work on the page itself. You write to them there, watch what they read, answer their questions in a form and approve the brief or plan. Claude Code is not needed for this part. It runs as a private Claude artifact, because only there may a page ask Claude, with your own Claude plan. Max, Tess and Otto need a computer to build and test, so their buttons still open Claude Code, with the approved scope filled in.
+A web page alone cannot reach Claude, so a small service of your own does it ([`service/`](service/), on Cloudflare at `room.sg-consulting.store`). It holds the Anthropic key, answers only to your access code and keeps the conversations. These are not in `records`. It costs what Claude costs through your Anthropic account, and stops after 200 calls a day; change both limit and model in `service/wrangler.jsonc`.
 
-`node .claude/company/page.mjs FOLDER PRODUCT [BRANCH] [NOTE]` builds it, with a copy of the product's text files for Dom to read. The copy can be private: the command refuses a folder inside this repository. Conversations are kept with that page and not in `records`.
+To set it up, add these under Settings > Secrets and variables > Actions > New repository secret:
+
+| Secret | What to enter |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Cloudflare > My Profile > API Tokens > Create Token > template "Edit Cloudflare Workers", for your account and the zone `sg-consulting.store` |
+| `CLOUDFLARE_ACCOUNT_ID` | The account ID on the Workers page in Cloudflare |
+| `ANTHROPIC_API_KEY` | A key from the Claude Console, best a new one with a monthly spend limit |
+| `ROOM_CODE` | A password you make up, at least 16 characters. The page asks for it once per device |
+| `PRODUCT_TOKEN` | Optional, so that Dom can read Chartwright: a fine-grained GitHub token for `Chartwright` only, with read-only access to Contents |
+
+Then go to Actions > "Deploy the control room service" > Run workflow. Run it again when the product has changed, because Dom reads a copy.
+
+`node .claude/company/page.mjs FOLDER PRODUCT [BRANCH] [NOTE]` builds the same page as a private Claude artifact, which needs no service.
 
 ## How a job runs
 
@@ -177,6 +191,7 @@ To add one, copy the `chartwright` block in [`.claude/company/config.json`](.cla
 | `.claude/company/plan.mjs`, `job.mjs`, `ops.mjs` | Briefs, plans, status, job records, checks and operations |
 | `records/` | The `records` branch: briefs, jobs and incidents |
 | `docs/` | The control room |
+| `service/` | The service that lets Dom and Sam work on the page |
 | `products/` | Local copies of products, never committed here |
 
 After changing anything in `.claude/company/`, run its tests:

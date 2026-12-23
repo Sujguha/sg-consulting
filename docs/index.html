@@ -7,7 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="style.css">
+<!-- Raise v below with every change, so that browsers do not mix old and new files. -->
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -31,7 +32,7 @@
         <label for="product" id="product-l">Product</label>
         <select id="product"></select>
         <div class="ways" id="ways"></div>
-        <p class="hint" id="hint">Dom works in your private room, and you can watch. Max opens Claude Code, because he needs a computer to build.</p>
+        <p class="hint" id="hint">Dom works right here and you can watch. Max needs a computer to build, so his part opens Claude Code.</p>
       </form>
     </div>
     <button type="button" class="host" id="host" aria-label="Talk to Charlie, scrum master"></button>
@@ -58,14 +59,25 @@
       <input id="key" type="password" autocomplete="off" spellcheck="false">
       <div class="row"><button type="button" id="key-save">Save token</button><button type="button" id="key-clear" class="quiet">Remove token</button></div>
     </details>
+    <p id="leave-p" hidden><button type="button" id="leave" class="quiet">Forget the access code on this device</button></p>
   </div>
 </main>
 
+<dialog id="door" aria-labelledby="door-h"><form id="door-f" class="chat-in">
+  <h2 id="door-h">Your access code</h2>
+  <p>Dom and Sam work only for you. Enter the code once on this device; it is the one you saved as ROOM_CODE.</p>
+  <label for="door-code">Access code</label>
+  <input id="door-code" type="password" autocomplete="current-password" required>
+  <p id="door-bad" class="bad" role="alert"></p>
+  <div class="row"><button id="door-go">Open</button><button type="button" id="door-no" class="quiet">Cancel</button></div>
+</form></dialog>
 <dialog id="chat" aria-labelledby="chat-h"><div id="chat-body"></div></dialog>
 <p id="toast" role="status" aria-live="polite"></p>
-<script src="crew.js"></script>
-<script src="sample.js"></script>
-<script src="live.js"></script>
-<script src="app.js"></script>
+<script src="crew.js?v=3"></script>
+<script src="sample.js?v=3"></script>
+<script>window.SERVICE="https://room.sg-consulting.store"</script>
+<script src="service.js?v=3"></script>
+<script src="live.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
