@@ -42,8 +42,9 @@ function repo(t, where = 'products/demo') {
     exec(home)('node', ['.claude/company/guard.mjs'], typeof tool_name === 'string' ? JSON.stringify({ tool_name, tool_input, agent_type, cwd: home }) : 'not json').code
   const plan = (args, input) => exec(home)('node', ['.claude/company/plan.mjs', ...args], input)
   const ops = (args, input) => exec(home)('node', ['.claude/company/ops.mjs', ...args], input)
+  const progress = (args, input) => exec(home)('node', ['.claude/company/progress.mjs', ...args], input)
   const open = () => job(['new'], scope).out.match(/^Job (\S+)/)[1]
-  return { home, dir, run, put, job, plan, ops, guard, open }
+  return { home, dir, run, put, job, plan, ops, progress, guard, open }
 }
 
 test('a job goes from scope to handoff on its own branch', (t) => {
@@ -419,4 +420,28 @@ test('Charlie scopes the board to a product and omits raw job content', (t) => {
   assert.equal(job.status, 'in_development')
   assert.match(job.next, /Max/)
   for (const key of ['log', 'rounds', 'criteria', 'goal']) assert.equal(Object.hasOwn(job, key), false)
+})
+
+test('a request to Dom can be followed from start to saved brief', (t) => {
+  const r = repo(t)
+  const index = () => JSON.parse(readFileSync(join(r.home, 'records/index.json'))).activity[0]
+  assert.equal(r.progress(['start', 'brief', 'demo', 'k3f9x2'], '{"title":"Idea"}').code, 0)
+  assert.deepEqual([index().agent, index().status], ['dom', 'working'])
+  const id0 = process.env.CLAUDE_CODE_REMOTE_SESSION_ID
+  assert.equal(index().session, id0 ? `https://claude.ai/code/${id0.replace('cse_', 'session_')}` : null)
+  r.progress(['step', 'k3f9x2', 'you'])
+  assert.equal(index().status, 'you')
+  assert.match(r.progress(['step', 'k3f9x2', 'done', 'nope']).out, /not saved yet/)
+  const id = briefed(r)
+  assert.equal(r.progress(['step', 'k3f9x2', 'done', id]).code, 0)
+  assert.deepEqual([index().status, index().result, index().steps.length], ['done', id, 3])
+  assert.match(r.progress(['step', 'k3f9x2', 'working']).out, /already done/)
+})
+
+test('progress codes and kinds are checked', (t) => {
+  const r = repo(t)
+  assert.match(r.progress(['start', 'brief', 'demo', '../../x'], '{"title":"a"}').out, /small letters/)
+  assert.match(r.progress(['start', 'cook', 'demo'], '{"title":"a"}').out, /brief, plan or report/)
+  assert.match(r.progress(['start', 'report', 'all'], '{"title":"a"}').out, /^Progress [a-f0-9]{8}/)
+  assert.match(r.progress(['step', 'zzzz', 'done']).out, /No progress/)
 })

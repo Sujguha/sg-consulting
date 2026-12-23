@@ -19,7 +19,7 @@ The company lives in this repository. Each product keeps its own repository and 
 
 ## Control room
 
-The [control room](https://sujguha.github.io/sg-consulting/) shows the crew as robots at their stations. Jobs travel along a belt from one to the next, and tapping a robot gives it work. A button opens Claude Code with the command filled in; you check it and send it. It is a plain web page in [`docs/`](docs/) that reads the `records` branch and stores nothing.
+The [control room](https://sujguha.github.io/sg-consulting/) shows the crew as robots at their stations. Jobs travel along a belt from one to the next, and tapping a robot gives it work. Asking Dom or Sam also opens a progress page that shows each step and, at the end, the brief or plan. A button opens Claude Code with the command filled in; you check it and send it. It is a plain web page in [`docs/`](docs/) that reads the `records` branch and stores nothing.
 
 To switch it on once: Settings > Pages > Deploy from a branch > `main` and `/docs` > Save.
 

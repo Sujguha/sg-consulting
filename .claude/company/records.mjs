@@ -98,14 +98,17 @@ function overview() {
     const file = join(records, 'plans', b.id, 'plan.json')
     const plan = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
     return {
-      id: b.id, title: b.title, product: b.product, problem: b.problem, approvedAt: b.approvedAt, planned: !!plan, needsOwner: plan?.needsOwner ?? [],
+      id: b.id, title: b.title, product: b.product, problem: b.problem, approvedAt: b.approvedAt, planned: !!plan, needsOwner: plan?.needsOwner ?? [], risks: plan?.risks ?? [],
       slices: (plan?.order ?? b.slices.map((s) => s.n)).map((n) => {
         const s = b.slices.find((x) => x.n === n)
         const p = plan?.slices.find((x) => x.n === n)
-        return { n, title: s.title, goal: s.goal, size: p?.size ?? null, dependsOn: p?.dependsOn ?? [] }
+        return { n, title: s.title, goal: s.goal, criteria: s.criteria, size: p?.size ?? null, reason: p?.reason ?? null, dependsOn: p?.dependsOn ?? [] }
       }),
     }
   })
-  const data = { version: 1, maxRounds: config.maxRounds, products: Object.keys(config.products), briefs, jobs, incidents: read('incidents', 'incident.json') }
+  const dir = join(records, 'activity')
+  const activity = (existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')))
+    .sort((a, b) => a.steps[0].at.localeCompare(b.steps[0].at)).slice(-30)
+  const data = { version: 1, activity, maxRounds: config.maxRounds, products: Object.keys(config.products), briefs, jobs, incidents: read('incidents', 'incident.json') }
   writeFileSync(join(records, 'index.json'), JSON.stringify(data, null, 1) + '\n')
 }
