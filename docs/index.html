@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Control room</title>
+<meta name="claude:search" content="Control room for a team of AI agents that build software. Start an agent with a button, see which jobs wait for the owner and follow each job from idea to release on a relay track. White and deep green, works on a phone. Also: agent dashboard, job tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Control room</h1>
+    <p id="state" role="status">Loading the records</p>
+    <button id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+<main class="wrap">
+  <p id="notice" class="notice" hidden></p>
+  <section id="you" aria-labelledby="you-h"><h2 id="you-h">Needs you</h2><div id="you-list"></div></section>
+
+  <section class="start" aria-labelledby="start-h">
+    <h2 id="start-h">Start something</h2>
+    <form id="form">
+      <label for="idea">What do you want?</label>
+      <textarea id="idea" rows="3" maxlength="3000" placeholder="People want to share a dashboard as a PDF"></textarea>
+      <label for="product" id="product-l">Product</label>
+      <select id="product"></select>
+      <div class="ways" id="ways"></div>
+      <p class="hint">Opens Claude Code with the command filled in. Check it, then send it.</p>
+    </form>
+  </section>
+
+  <section aria-labelledby="jobs-h"><h2 id="jobs-h">Jobs</h2><div id="jobs"></div></section>
+  <section aria-labelledby="briefs-h" id="briefs-s"><h2 id="briefs-h">Briefs</h2><div id="briefs"></div></section>
+  <section aria-labelledby="done-h" id="done-s"><h2 id="done-h">Finished</h2><div id="done"></div></section>
+
+  <section aria-labelledby="team-h"><h2 id="team-h">The team</h2><ul id="team"></ul></section>
+
+  <details class="settings" id="settings">
+    <summary>Private repository</summary>
+    <p>If the repository is private, this page needs a key to read it. On GitHub, create a fine-grained token for <strong id="repo-n"></strong> only, with read-only access to Contents. It is kept in this browser and sent only to GitHub.</p>
+    <label for="key">GitHub token</label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false">
+    <div class="row"><button type="button" id="key-save">Save token</button><button type="button" id="key-clear" class="quiet">Remove token</button></div>
+  </details>
+</main>
+<p id="toast" role="status" aria-live="polite"></p>
+<script src="app.js"></script>
+</body>
+</html>

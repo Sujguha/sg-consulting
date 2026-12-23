@@ -53,7 +53,7 @@ test('a job goes from scope to handoff on its own branch', (t) => {
   r.put('src.txt', 'good'); r.put('new.txt', 'x')
   assert.equal(r.job(['verify', id]).code, 0)
   assert.equal(r.job(['handoff', id], report).code, 0)
-  const h = JSON.parse(readFileSync(join(r.home, `jobs/${id}/1-developer.json`)))
+  const h = JSON.parse(readFileSync(join(r.home, `records/jobs/${id}/1-developer.json`)))
   assert.deepEqual(h.files, [{ status: 'A', path: 'new.txt' }, { status: 'M', path: 'src.txt' }])
   assert.equal(h.to, 'tester')
 })
@@ -76,7 +76,7 @@ test('an unanswered criterion stops the handoff', (t) => {
   const r = repo(t), id = r.open()
   r.put('src.txt', 'good'); r.job(['verify', id])
   assert.match(r.job(['handoff', id], '{"summary":"x","criteria":[{"n":1,"how":"a","evidence":"b"}]}').out, /Criterion 2/)
-  assert.ok(!existsSync(join(r.home, `jobs/${id}/1-developer.md`)))
+  assert.ok(!existsSync(join(r.home, `records/jobs/${id}/1-developer.md`)))
 })
 
 test('three failed rounds go to the owner and stay there', (t) => {
@@ -133,7 +133,7 @@ test('the guard allows only products with an approved job, and only limits the d
   assert.equal(r.guard('Edit', f('src.txt')), 2, 'no job yet')
   const id = r.open()
   for (const p of ['src.txt', 'src/deep/new.js', 'migrations/0002.sql']) assert.equal(r.guard('Write', f(p)), 0, p)
-  for (const p of ['wrangler.jsonc', '.env.local', 'migrations/0001.sql', '../../outside.txt', 'x/../.github/a.yml', '../../.claude/company/config.json', `../../jobs/${id}/job.json`])
+  for (const p of ['wrangler.jsonc', '.env.local', 'migrations/0001.sql', '../../outside.txt', 'x/../.github/a.yml', '../../.claude/company/config.json', `../../records/jobs/${id}/job.json`])
     assert.equal(r.guard('Write', f(p)), 2, p)
   symlinkSync(join(r.home, '.claude'), join(r.dir, 'link'))
   assert.equal(r.guard('Write', f('link/new.json')), 2)
@@ -147,7 +147,7 @@ test('the guard sorts shell commands', (t) => {
   r.open()
   for (const c of ['npm test', 'git status', 'git diff HEAD~1', 'git log --oneline', 'npm ci', 'npm test 2>&1 | tail -5', 'cat wrangler.jsonc', 'cat wrangler.jsonc 2>/dev/null', 'npx wrangler deploy --dry-run --env=""', 'rm -rf /tmp/x', 'grep -rn "push" src', 'node -e "1"'])
     assert.equal(r.guard('Bash', { command: c }), 0, c)
-  for (const c of ['git push', 'git -C . push origin main', 'cd src && git commit -m x', 'npx wrangler deploy', 'npm run deploy:staging', 'npm run db:migrate', 'gh pr merge 1', 'echo x > wrangler.jsonc', 'sed -i s/a/b/ .github/workflows/test.yml', 'rm -rf .', 'rm -rf .claude', 'echo x > /a/b/products/demo/wrangler.jsonc', 'echo x > ../../jobs/2026-01-01-x/job.json', 'node .claude/company/job.mjs verify x', 'git checkout -- src'])
+  for (const c of ['git push', 'git -C . push origin main', 'cd src && git commit -m x', 'npx wrangler deploy', 'npm run deploy:staging', 'npm run db:migrate', 'gh pr merge 1', 'echo x > wrangler.jsonc', 'sed -i s/a/b/ .github/workflows/test.yml', 'rm -rf .', 'rm -rf .claude', 'echo x > /a/b/products/demo/wrangler.jsonc', 'echo x > ../../records/jobs/2026-01-01-x/job.json', 'node .claude/company/job.mjs verify x', 'git checkout -- src'])
     assert.equal(r.guard('Bash', { command: c }), 2, c)
 })
 
@@ -156,7 +156,7 @@ const defect = (severity) => ({ title: 'Broken', severity, steps: 'a', expected:
 function handedOver(t) {
   const r = repo(t), id = r.open()
   r.put('src.txt', 'good'); r.job(['verify', id]); r.job(['handoff', id], report)
-  return { ...r, id, status: () => JSON.parse(readFileSync(join(r.home, `jobs/${id}/job.json`))).status }
+  return { ...r, id, status: () => JSON.parse(readFileSync(join(r.home, `records/jobs/${id}/job.json`))).status }
 }
 
 test('testing passes only when every criterion was seen working', (t) => {
@@ -233,7 +233,7 @@ const briefed = (r) => r.plan(['brief'], brief()).out.match(/^Brief (\S+)/)[1]
 test('a job takes its scope word for word from the approved slice', (t) => {
   const r = repo(t), b = briefed(r)
   const out = r.job(['new'], JSON.stringify({ brief: b, slice: 2, criteria: ['something else'], product: 'other' })).out
-  const job = JSON.parse(readFileSync(join(r.home, 'jobs', out.match(/^Job (\S+)/)[1], 'job.json')))
+  const job = JSON.parse(readFileSync(join(r.home, 'records/jobs', out.match(/^Job (\S+)/)[1], 'job.json')))
   assert.deepEqual([job.goal, job.criteria, job.plan, job.product], ['Goal 2', [{ n: 1, text: 'works 2' }], { brief: b, slice: 2 }, 'demo'])
   assert.match(r.job(['new'], JSON.stringify({ brief: b, slice: 2 })).out, /already has job/)
   assert.match(r.job(['new'], JSON.stringify({ brief: b, slice: 9 })).out, /no slice 9/)
@@ -244,7 +244,7 @@ test('a brief with open questions or without criteria is not recorded', (t) => {
   const r = repo(t)
   assert.match(r.plan(['brief'], brief({ openQuestions: ['Who pays?'] })).out, /open questions/)
   assert.match(r.plan(['brief'], brief({ slices: [{ ...slice(1), criteria: [] }] })).out, /no acceptance criteria/)
-  assert.ok(!existsSync(join(r.home, 'plans')))
+  assert.ok(!existsSync(join(r.home, 'records/plans')))
 })
 
 const schedule = (dependsOn, order, extra) => JSON.stringify({ slices: [{ n: 1, size: 'S', dependsOn: dependsOn[0], reason: 'r' }, { n: 2, size: 'M', dependsOn: dependsOn[1], reason: 'r' }], order, risks: [], ...extra })
@@ -304,7 +304,7 @@ test('a deployment plan needs every environment in order, each migration and a w
   assert.match(r.ops(['deploy', id], deployment([step('staging', m), step('production')])).out, /No production step names/)
   assert.match(r.ops(['deploy', id], deployment([step('staging', m), step('production', m)], [])).out, /way back/)
   assert.equal(r.ops(['deploy', id], deployment([step('staging', m), step('production', m)])).code, 0)
-  assert.match(readFileSync(join(r.home, `jobs/${id}/3-operations.md`), 'utf8'), /Nothing has been deployed/)
+  assert.match(readFileSync(join(r.home, `records/jobs/${id}/3-operations.md`), 'utf8'), /Nothing has been deployed/)
 })
 
 test('a page that cannot be reached is not reported as down', (t) => {
@@ -321,4 +321,78 @@ test('open incidents show in the status until they are resolved', (t) => {
   assert.match(r.ops(['resolve', id], '{"cause":"a"}').out, /"fix" is missing/)
   assert.equal(r.ops(['resolve', id], '{"cause":"a","fix":"b","prevention":"c"}').code, 0)
   assert.match(r.plan(['status']).out, /Nothing recorded yet/)
+})
+
+// Two sessions: separate clones of the company and the product, sharing only the remotes.
+function sessions(t) {
+  const r = repo(t)
+  const top = join(r.home, '..')
+  const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8' })
+  git(top, 'clone', '-q', '--bare', r.dir, 'product.git')
+  rmSync(join(r.home, 'products'), { recursive: true })
+  writeFileSync(join(r.home, '.gitignore'), 'products/\nrecords/\n')
+  const cfg = JSON.parse(readFileSync(join(r.home, '.claude/company/config.json')))
+  cfg.products.demo.repo = join(top, 'product.git')
+  writeFileSync(join(r.home, '.claude/company/config.json'), JSON.stringify(cfg))
+  git(r.home, 'init', '-qb', 'main'); git(r.home, 'add', '-A')
+  git(r.home, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'company')
+  git(top, 'clone', '-q', '--bare', 'sg', 'company.git')
+  return ['one', 'two'].map((name) => {
+    const home = join(top, name)
+    git(top, 'clone', '-q', 'company.git', name)
+    const call = (file) => (args, input) => {
+      const x = spawnSync('node', [`.claude/company/${file}.mjs`, ...args], { cwd: home, input, encoding: 'utf8' })
+      return { code: x.status, out: x.stdout + x.stderr }
+    }
+    const job = call('job')
+    assert.match(job(['setup', 'demo']).out, /Ready: demo/)
+    const product = join(home, 'products/demo')
+    return { home, job, plan: call('plan'), put: (p, s) => writeFileSync(join(product, p), s), read: (p) => readFileSync(join(product, p), 'utf8'), index: () => JSON.parse(readFileSync(join(home, 'records/index.json'))) }
+  })
+}
+
+test('another session continues a job where the first one left it', (t) => {
+  const [one, two] = sessions(t)
+  const id = one.job(['new'], scope).out.match(/^Job (\S+)/)[1]
+  one.put('src.txt', 'good'); one.put('new.bin', '\0binary')
+  assert.equal(one.job(['verify', id]).code, 0)
+  const done = one.job(['handoff', id], report)
+  assert.equal(done.code, 0); assert.doesNotMatch(done.out, /NOT SHARED/)
+  assert.match(two.job(['resume', id]).out, /Ready: .*ready_for_test/)
+  assert.equal(two.read('src.txt'), 'good'); assert.equal(two.read('new.bin'), '\0binary')
+  assert.equal(two.job(['test', id]).code, 0)
+  two.put('tests/tess.mjs', '1')
+  assert.equal(two.job(['result', id], tested(['fail', 'pass'], [defect('major')])).code, 0)
+  assert.match(one.job(['resume', id]).out, /Ready: .*in_development/)
+  assert.equal(one.read('tests/tess.mjs'), '1')
+  assert.equal(one.index().jobs[0].tests[0].verdict, 'failed')
+  one.put('src.txt', 'good, not recorded yet')
+  assert.match(one.job(['resume', id]).out, /not in the record/)
+  assert.equal(one.read('src.txt'), 'good, not recorded yet')
+})
+
+test('two sessions can record at the same time', (t) => {
+  const [one, two] = sessions(t)
+  one.plan(['brief'], brief({ title: 'First' })); two.plan(['status'])
+  // Session two works from a state that session one then moves on from.
+  const a = one.plan(['brief'], brief({ title: 'Second' })), b = two.plan(['brief'], brief({ title: 'Third' }))
+  assert.doesNotMatch(a.out + b.out, /NOT SHARED/)
+  one.plan(['status'])
+  assert.deepEqual(one.index().briefs.map((x) => x.title).sort(), ['First', 'Second', 'Third'])
+})
+
+test('work that is not in the record is never overwritten by resume', (t) => {
+  const [one, two] = sessions(t)
+  const id = one.job(['new'], scope).out.match(/^Job (\S+)/)[1]
+  two.put('src.txt', 'mine')
+  assert.match(two.job(['resume', id]).out, /not in the record/)
+  assert.equal(two.read('src.txt'), 'mine')
+})
+
+test('a missing connection does not lose the record', (t) => {
+  const [one] = sessions(t)
+  spawnSync('git', ['remote', 'set-url', 'origin', '/nowhere'], { cwd: one.home })
+  const r = one.plan(['brief'], brief())
+  assert.equal(r.code, 0); assert.match(r.out, /NOT SHARED/)
+  assert.equal(one.index().briefs.length, 1)
 })

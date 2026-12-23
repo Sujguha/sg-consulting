@@ -4,10 +4,11 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { bullets, checkId, input, list, newId, now, stop, text } from './io.mjs'
-import { company, config, jobs, product } from './products.mjs'
+import { config, jobs, product, records } from './products.mjs'
+import { open, publish } from './records.mjs'
 import { under } from './rules.mjs'
 
-const incidents = join(company, 'incidents')
+const incidents = join(records, 'incidents')
 const read = (file, what) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : stop(`No ${what}.`))
 const write = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2) + '\n')
 const known = (name) => product(name) ?? stop(`Unknown product "${name}". Known: ${Object.keys(config.products).join(', ')}.`)
@@ -111,7 +112,7 @@ ${bullets(plan.risks)}
 `)
     f.job.log.push({ at: now(), by: 'operations', event: 'deployment prepared' })
     write(join(f.folder, 'job.json'), f.job)
-    console.log(`Plan jobs/${id}/3-operations.md`)
+    console.log(`Plan records/jobs/${id}/3-operations.md`)
   },
 
   live(name, env) {
@@ -142,7 +143,7 @@ ${bullets(plan.risks)}
     x.id = newId(x.title, incidents)
     mkdirSync(join(incidents, x.id), { recursive: true })
     write(join(incidents, x.id, 'incident.json'), x)
-    console.log(`Incident ${x.id}\nFile incidents/${x.id}/incident.json`)
+    console.log(`Incident ${x.id}\nFile records/incidents/${x.id}/incident.json`)
   },
 
   resolve(id) {
@@ -158,4 +159,6 @@ ${bullets(plan.risks)}
 
 const [command, ...args] = process.argv.slice(2)
 if (!Object.hasOwn(commands, command ?? '')) stop('Use: facts JOB | deploy JOB | live PRODUCT [ENV] | incident | resolve ID')
+open()
 commands[command](...args)
+publish(`${command} ${args[0] ?? ''}`.trim())

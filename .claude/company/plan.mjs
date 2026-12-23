@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { bullets, checkId, input, list, newId, now, stop, text } from './io.mjs'
-import { company, jobs, product } from './products.mjs'
+import { jobs, product, records as store } from './products.mjs'
+import { open, publish } from './records.mjs'
 
-export const plans = join(company, 'plans')
+export const plans = join(store, 'plans')
 export function loadBrief(id) {
   const file = join(plans, checkId(id), 'brief.json')
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : stop(`No brief "${id}".`)
@@ -71,7 +72,7 @@ ${bullets(s.outOfScope)}`).join('\n\n')}
 
 ${bullets(brief.assumptions)}
 `)
-    console.log(`Brief ${brief.id}\nFile plans/${brief.id}/brief.md\nSlices ${slices.length}`)
+    console.log(`Brief ${brief.id}\nFile records/plans/${brief.id}/brief.md\nSlices ${slices.length}`)
   },
 
   schedule(id) {
@@ -116,7 +117,7 @@ ${risks.length ? `| Risk | Likelihood | Impact | Response | Owner |\n|---|---|--
 
 ${bullets(plan.needsOwner)}
 `)
-    console.log(`Plan plans/${id}/plan.md\nOrder ${order.join(', ')}`)
+    console.log(`Plan records/plans/${id}/plan.md\nOrder ${order.join(', ')}`)
     for (const s of slices) if (s.size === 'L') console.log(`NOTE slice ${s.n} is L; consider splitting it in a new brief`)
   },
 
@@ -124,14 +125,14 @@ ${bullets(plan.needsOwner)}
   status() {
     const work = allJobs()
     const briefs = records(plans, 'brief.json')
-    const open = records(join(company, 'incidents'), 'incident.json').filter((x) => x.status === 'open')
-    if (!work.length && !briefs.length && !open.length) return console.log('Nothing recorded yet.')
+    const problems = records(join(store, 'incidents'), 'incident.json').filter((x) => x.status === 'open')
+    if (!work.length && !briefs.length && !problems.length) return console.log('Nothing recorded yet.')
     const line = (j) => {
       const days = Math.floor((Date.now() - Date.parse(j.log.at(-1).at)) / 86400000)
       const last = j.tests?.at(-1)
       return `  - job ${j.id} "${j.title}": ${j.status}${WHO[j.status] ? `; next: ${WHO[j.status]}` : ''}; checks run ${j.rounds.length}, test runs ${j.tests?.length ?? 0}${last ? ` (last: ${last.verdict}, defects ${last.defects.length})` : ''}; last activity ${days === 0 ? 'less than a day' : `${days} day(s)`} ago`
     }
-    for (const x of open) console.log(`OPEN INCIDENT ${x.id} "${x.title}" (${x.product}, ${x.environment}, ${x.severity}), since ${x.since}`)
+    for (const x of problems) console.log(`OPEN INCIDENT ${x.id} "${x.title}" (${x.product}, ${x.environment}, ${x.severity}), since ${x.since}`)
     for (const b of briefs) {
       const plan = loadSchedule(b.id)
       console.log(`Brief ${b.id} "${b.title}" (${b.product})${plan ? '' : '; NOT PLANNED YET'}`)
@@ -155,5 +156,7 @@ ${bullets(plan.needsOwner)}
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, ...args] = process.argv.slice(2)
   if (!Object.hasOwn(commands, command ?? '')) stop(`Use: ${Object.keys(commands).join(' | ')}`)
+  open()
   commands[command](...args)
+  publish(`${command} ${args[0] ?? ''}`.trim())
 }

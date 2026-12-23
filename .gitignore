@@ -2,3 +2,5 @@ products/
 node_modules/
 .env*
 .dev.vars
+
+records/
