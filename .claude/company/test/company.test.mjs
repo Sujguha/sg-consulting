@@ -270,8 +270,12 @@ test('a dependent slice starts only after the first is released', (t) => {
   r.job(['test', id]); r.job(['result', id], tested(['pass']))
   assert.match(r.plan(['status']).out, /OWNER, to decide on the release/)
   assert.match(r.plan(['status']).out, /waiting for the release of slice 1/)
+  const board = () => JSON.parse(r.plan(['board']).out).briefs[0].slices
+  assert.equal(board()[0].job, id)
+  assert.deepEqual(board()[1].waitingFor, [1])
   assert.equal(r.job(['close', id, 'released']).code, 0)
   assert.match(r.plan(['status']).out, /Slice 2 "Part 2": can start/)
+  assert.deepEqual(board()[1].waitingFor, [])
   r.run('git', ['add', '-A']); r.run('git', ['commit', '-qm', 'x']); r.run('git', ['switch', '-q', 'main'])
   assert.equal(start(2).code, 0)
 })
@@ -317,9 +321,13 @@ test('a page that cannot be reached is not reported as down', (t) => {
 test('open incidents show in the status until they are resolved', (t) => {
   const r = repo(t)
   const id = r.ops(['incident'], JSON.stringify({ product: 'demo', environment: 'production', title: 'Login fails', severity: 'high', since: '9:00', observed: 'x', impact: 'y', containment: 'z' })).out.match(/^Incident (\S+)/)[1]
+  const incidents = (name) => JSON.parse(r.plan(['board', name]).out).incidents
+  assert.deepEqual(incidents('other'), [])
+  assert.equal(incidents('demo')[0].id, id)
   assert.match(r.plan(['status']).out, /OPEN INCIDENT .*Login fails/)
   assert.match(r.ops(['resolve', id], '{"cause":"a"}').out, /"fix" is missing/)
   assert.equal(r.ops(['resolve', id], '{"cause":"a","fix":"b","prevention":"c"}').code, 0)
+  assert.deepEqual(incidents('demo'), [])
   assert.match(r.plan(['status']).out, /Nothing recorded yet/)
 })
 
@@ -395,4 +403,20 @@ test('a missing connection does not lose the record', (t) => {
   const r = one.plan(['brief'], brief())
   assert.equal(r.code, 0); assert.match(r.out, /NOT SHARED/)
   assert.equal(one.index().briefs.length, 1)
+})
+
+test('Charlie scopes the board to a product and omits raw job content', (t) => {
+  const r = repo(t)
+  const board = (name) => JSON.parse(r.plan(['board', name]).out)
+  const empty = { jobs: [], briefs: [], incidents: [] }
+  assert.deepEqual(board('demo'), empty)
+  const id = r.open()
+  assert.deepEqual(board('other'), empty)
+  assert.equal(r.plan(['board', 'unknown']).code, 1)
+  assert.equal(r.plan(['board', 'demo', 'other']).code, 1)
+  const [job] = board('demo').jobs
+  assert.equal(job.id, id)
+  assert.equal(job.status, 'in_development')
+  assert.match(job.next, /Max/)
+  for (const key of ['log', 'rounds', 'criteria', 'goal']) assert.equal(Object.hasOwn(job, key), false)
 })

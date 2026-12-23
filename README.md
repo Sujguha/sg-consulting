@@ -13,7 +13,7 @@ The company lives in this repository. Each product keeps its own repository and 
 | [Sam](.claude/agents/sam.md) | Project manager | Plans order, dependencies and risks, and reports what needs you | Ready for a first plan |
 | [Max](.claude/agents/max.md) | Developer | Writes code and tests for one approved job at a time | Ready for a first job |
 | [Blue](https://blue.sg-consulting.store/) | Release manager | Checks release readiness and recommends go or no-go | Separate app, not connected yet |
-| Charlie | Scrum master | Runs the board, ceremonies and dependencies | Separate app, not connected yet |
+| [Charlie](.claude/agents/charlie.md) | Scrum master, Agile coach and release train engineer | Facilitates ceremonies and tracks release dependencies | Reads company records |
 | [Tess](.claude/agents/tess.md) | Tester | Tests Max's work against the approved criteria and reports defects | Ready for a first job |
 | [Otto](.claude/agents/otto.md) | Operations | Prepares deployment and rollback, checks that products are up, works through incidents | Ready for a first deployment plan |
 
@@ -90,9 +90,19 @@ If she finds defects, `/develop` with the same job id sends it back to Max.
 
 Tell him when you have released a job. A slice that depends on it can start only then.
 
+7. Run a ceremony with Charlie. Omit the product key to include the whole company.
+
+```
+/charlie standup
+/charlie retro chartwright
+/charlie train
+```
+
+Charlie reads jobs, planned dependencies and open incidents. The report proposes actions and leaves records unchanged. Run `node .claude/company/plan.mjs board` to inspect the underlying data. The private Charlie app and Jira connection run separately.
+
 ## What the agents may and may not do
 
-**Dom**, **Sam** and **Otto** have no tools to change files or run commands. They read, recommend and report; the coordinator records what you approved. Nobody in the company deploys on their own, Otto included.
+**Dom**, **Sam**, **Charlie** and **Otto** have no tools to change files or run commands. They read, recommend and report; the coordinator records what you approved. Nobody in the company deploys on their own, Otto included.
 
 **Max**
 
@@ -136,6 +146,7 @@ Each agent is built on its own branch, named `agent/<name>`:
 | `agent/tess` | Tess, the tester |
 | `agent/dom` | Dom, the product manager |
 | `agent/sam` | Sam, the project manager |
+| `agent/charlie` | Charlie, the Scrum master |
 | `agent/otto` | Otto, operations |
 | `agent/<name>` | The next agent, started from the latest `main` |
 
@@ -154,7 +165,7 @@ To add one, copy the `chartwright` block in [`.claude/company/config.json`](.cla
 | Path | Contents |
 |---|---|
 | `.claude/agents/` | One file per agent: role, method and boundaries |
-| `.claude/skills/` | The commands `/brief`, `/plan-work`, `/develop`, `/test-job`, `/deploy-plan`, `/check-live` and `/team-status` |
+| `.claude/skills/` | The commands `/brief`, `/plan-work`, `/develop`, `/test-job`, `/deploy-plan`, `/check-live`, `/team-status` and `/charlie` |
 | `.claude/company/config.json` | Products, round limit and protected files |
 | `.claude/company/guard.mjs`, `rules.mjs` | The safety guard and its rules |
 | `.claude/company/plan.mjs`, `job.mjs`, `ops.mjs` | Briefs, plans, status, job records, checks and operations |
@@ -171,4 +182,4 @@ node --test .claude/company/test/company.test.mjs
 ## Next steps
 
 1. A first real job for the team
-2. Connecting Blue and Charlie to the job record
+2. Connecting Blue to the job record

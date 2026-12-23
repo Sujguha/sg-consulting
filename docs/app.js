@@ -34,7 +34,7 @@
     { name: 'Tess', role: 'Tester', does: 'Tests every criterion. Works from the jobs list.' },
     { name: 'Otto', role: 'Operations', does: 'Prepares releases and checks that the product is up.', command: 'check-live', say: 'Let Otto check the site', product: true },
     { name: 'Blue', role: 'Release manager', does: 'Has an app of his own. Not connected to these jobs yet.', url: 'https://blue.sg-consulting.store/' },
-    { name: 'Charlie', role: 'Scrum master', does: 'Has an app of his own. Not connected to these jobs yet.' },
+    { name: 'Charlie', role: 'Scrum master', does: 'Runs the standup, looks back with the team and follows release dependencies.', commands: [['Standup', '/charlie standup'], ['Retro', '/charlie retro'], ['Release train', '/charlie train']] },
   ]
   // A face for each: same head, different hair and expression.
   const FACE = {
@@ -145,7 +145,7 @@
   $('form').addEventListener('submit', (e) => e.preventDefault())
 
   $('team').append(...TEAM.map((m) => h('li', null, face(m.name), h('h3', null, `${m.name}, ${m.role.toLowerCase()}`), h('p', null, m.does),
-    m.needs ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', on: () => { $('idea').focus(); $('idea').scrollIntoView({ block: 'center' }) } }, m.say))
+    m.commands ? h('div', { class: 'row' }, m.commands.map(([label, c]) => go(label, c, true))) : m.needs ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', on: () => { $('idea').focus(); $('idea').scrollIntoView({ block: 'center' }) } }, m.say))
       : m.url ? h('div', { class: 'row' }, h('a', { class: 'go quiet', href: m.url, target: '_blank', rel: 'noopener' }, `Open ${m.name}`))
         : m.command && h('div', { class: 'row' }, go(m.say, `/${m.command}${m.product ? ' chartwright' : ''}`, true)))))
 
