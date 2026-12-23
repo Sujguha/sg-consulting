@@ -11,7 +11,7 @@ const scope = JSON.stringify({ product: 'demo', title: 'Größe: add “sum”',
 const report = JSON.stringify({ summary: 'Adds sum.', criteria: [{ n: 1, how: 'a', evidence: 'test' }, { n: 2, how: 'b', evidence: 'not tested automatically' }] })
 
 const settings = {
-  maxRounds: 3, protected: ['.claude/', '.github/', '.git/', '.env', '.dev.vars', 'LICENSE'],
+  maxRounds: 3, maxTestCycles: 2, protected: ['.claude/', '.github/', '.git/', '.env', '.dev.vars', 'LICENSE'],
   products: {
     demo: { repo: 'https://example.com/x/Demo', protected: ['wrangler.jsonc'], addOnly: ['migrations/'], tests: ['tests/'], checks: [{ name: 'Tests', command: 'node tests/a.mjs', timeoutSeconds: 20 }] },
     other: { repo: 'https://example.com/x/Other' },
@@ -147,4 +147,79 @@ test('the guard sorts shell commands', (t) => {
     assert.equal(r.guard('Bash', { command: c }), 0, c)
   for (const c of ['git push', 'git -C . push origin main', 'cd src && git commit -m x', 'npx wrangler deploy', 'npm run deploy:staging', 'npm run db:migrate', 'gh pr merge 1', 'echo x > wrangler.jsonc', 'sed -i s/a/b/ .github/workflows/test.yml', 'rm -rf .', 'rm -rf .claude', 'echo x > /a/b/products/demo/wrangler.jsonc', 'echo x > ../../jobs/2026-01-01-x/job.json', 'node .claude/company/job.mjs verify x', 'git checkout -- src'])
     assert.equal(r.guard('Bash', { command: c }), 2, c)
+})
+
+const tested = (results, defects = []) => JSON.stringify({ summary: 'Tested.', defects, criteria: results.map((result, i) => ({ n: i + 1, result, evidence: 'ran it' })) })
+const defect = (severity) => ({ title: 'Broken', severity, steps: 'a', expected: 'b', actual: 'c' })
+function handedOver(t) {
+  const r = repo(t), id = r.open()
+  r.put('src.txt', 'good'); r.job(['verify', id]); r.job(['handoff', id], report)
+  return { ...r, id, status: () => JSON.parse(readFileSync(join(r.home, `jobs/${id}/job.json`))).status }
+}
+
+test('testing passes only when every criterion was seen working', (t) => {
+  const a = handedOver(t)
+  assert.equal(a.job(['test', a.id]).code, 0)
+  assert.match(a.job(['result', a.id], tested(['pass', 'pass'])).out, /Verdict passed\n/)
+  assert.equal(a.status(), 'ready_for_release')
+  const b = handedOver(t)
+  b.job(['test', b.id])
+  assert.match(b.job(['result', b.id], tested(['pass', 'not_tested'])).out, /passed_with_gaps/)
+})
+
+test('a failed test sends the job back with fresh rounds, then to the owner', (t) => {
+  const r = handedOver(t)
+  r.job(['test', r.id])
+  assert.match(r.job(['result', r.id], tested(['fail', 'pass'])).out, /describe it/)
+  r.job(['result', r.id], tested(['fail', 'pass'], [defect('major')]))
+  assert.equal(r.status(), 'in_development')
+  r.put('src.txt', 'good, fixed')
+  assert.match(r.job(['verify', r.id]).out, /Round 1 of 3: verified/)
+  r.job(['handoff', r.id], report); r.job(['test', r.id])
+  r.job(['result', r.id], tested(['pass', 'pass'], [defect('blocker')]))
+  assert.equal(r.status(), 'needs_owner')
+})
+
+test('minor defects do not stop a job', (t) => {
+  const r = handedOver(t)
+  r.job(['test', r.id])
+  assert.match(r.job(['result', r.id], tested(['pass', 'pass'], [defect('minor')])).out, /Verdict passed\n/)
+})
+
+test('the tester may not change the product or hide failing tests', (t) => {
+  const r = handedOver(t)
+  r.job(['test', r.id]); r.put('src.txt', 'good, helped')
+  assert.match(r.job(['result', r.id], tested(['pass', 'pass'])).out, /only change test files/)
+  r.put('src.txt', 'good'); r.put('tests/a.mjs', 'process.exit(1)')
+  assert.match(r.job(['result', r.id], tested(['pass', 'pass'])).out, /no major or blocker/)
+  assert.equal(r.status(), 'in_test')
+})
+
+test('testing starts only from an unchanged handoff', (t) => {
+  const r = handedOver(t)
+  r.put('src.txt', 'good, sneaked in')
+  assert.match(r.job(['test', r.id]).out, /differs/)
+  r.put('src.txt', 'good')
+  assert.match(r.job(['result', r.id], tested(['pass', 'pass'])).out, /not in_test/)
+  assert.equal(r.job(['test', r.id]).code, 0)
+  assert.match(r.job(['verify', r.id]).out, /not in development/)
+})
+
+test('a developer change to a test the tester added is flagged', (t) => {
+  const r = handedOver(t)
+  r.job(['test', r.id]); r.put('tests/tess.mjs', '1')
+  r.job(['result', r.id], tested(['fail', 'pass'], [defect('major')]))
+  r.put('tests/tess.mjs', '2'); r.job(['verify', r.id])
+  assert.match(r.job(['handoff', r.id], report).out, /FLAG test file changed since the tester/)
+})
+
+test('the guard keeps Tess in the test folders, and only while testing', (t) => {
+  const r = handedOver(t), f = (p) => ({ file_path: join(r.dir, p) })
+  assert.equal(r.guard('Write', f('tests/new.mjs'), 'tess'), 2, 'not started')
+  r.job(['test', r.id])
+  assert.equal(r.guard('Write', f('tests/new.mjs'), 'tess'), 0)
+  assert.equal(r.guard('Edit', f('src.txt'), 'tess'), 2)
+  assert.equal(r.guard('Edit', f('src.txt'), 'max'), 2, 'Max waits while Tess tests')
+  assert.equal(r.guard('Bash', { command: 'git push' }, 'tess'), 2)
+  assert.equal(r.guard('Bash', { command: 'npm test' }, 'tess'), 0)
 })

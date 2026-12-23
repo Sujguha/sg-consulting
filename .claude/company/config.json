@@ -1,5 +1,6 @@
 {
   "maxRounds": 3,
+  "maxTestCycles": 3,
   "protected": [".claude/", ".github/", ".git/", ".env", ".dev.vars", "LICENSE"],
   "products": {
     "chartwright": {

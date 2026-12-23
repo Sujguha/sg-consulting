@@ -12,7 +12,8 @@ The company lives in this repository. Each product keeps its own repository and 
 | [Max](.claude/agents/max.md) | Developer | Writes code and tests for one approved job at a time | Ready for a first job |
 | [Blue](https://blue.sg-consulting.store/) | Release manager | Checks release readiness and recommends go or no-go | Separate app, not connected yet |
 | Charlie | Scrum master | Runs the board, ceremonies and dependencies | Separate app, not connected yet |
-| - | Product manager, project manager, tester, operations | - | Not built yet |
+| [Tess](.claude/agents/tess.md) | Tester | Tests Max's work against the approved criteria and reports defects | Ready for a first job |
+| - | Product manager, project manager, operations | - | Not built yet |
 
 ## How a job runs
 
@@ -25,11 +26,15 @@ flowchart TD
     D -- Failed, round 1 or 2 --> C
     D -- Failed 3 times, or a protected file changed --> E[The job comes to you]
     D -- Yes --> F[Handoff note for the tester]
-    F --> G{You approve a pull request?}
-    G -- Yes --> H[Draft pull request in the product's repository]
+    F --> G[Tess tests every criterion]
+    G -- Defects found --> C
+    G -- Failed 3 test runs --> E
+    G -- Passed, or passed with gaps --> H[You see the result and decide on the release]
 ```
 
-Max's own word does not count as proof. The coordinator, the Claude Code session you are talking to, runs the tests again itself. If the code changes after that check, the handoff is refused until the check has run again.
+Max's own word does not count as proof. The coordinator, the Claude Code session you are talking to, runs the tests again itself. If the code changes after that check, the handoff is refused until the check has run again. Tess then tests on her own terms: she plans her tests from the criteria before she reads Max's notes. She calls a criterion passed only if she saw it work; anything else is listed as not tested, for you to try.
+
+You are asked before any branch is pushed or pull request opened.
 
 ## Get started
 
@@ -46,7 +51,17 @@ You need Claude Code, Git, Node.js 22 or later, and access to the product's repo
 
 The second form takes GitHub issue 12 from the product's repository. Start with something small.
 
-## What Max may and may not do
+4. When Max is done, let Tess test the job, using the job id he was given:
+
+```
+/test-job 2026-12-23-pdf-export
+```
+
+If she finds defects, `/develop` with the same job id sends it back to Max.
+
+## What the agents may and may not do
+
+**Max**
 
 | Allowed | Not allowed |
 |---|---|
@@ -55,16 +70,19 @@ The second form takes GitHub issue 12 from the product's repository. Start with 
 | Run tests and read the Git history | Commit, push, merge, publish or deploy |
 | Ask you when the scope is unclear | Change workflows, secrets files, licences or the product's protected files |
 
+**Tess** may change only the product's test folders, and only while she is testing. She never fixes the product. The Git, publishing and deployment limits are the same as for Max.
+
 A guard stops these actions before they happen, and the check after the work applies the same file rules again. Changed or deleted existing tests are flagged in the handoff.
 
-The guard catches mistakes. It is not a sandbox, because Max can still run code through the tests. Keep production credentials out of his environment.
+The guard catches mistakes. It is not a sandbox, because both agents can still run code. Keep production credentials out of their environment.
 
 ## Job records
 
 Every job gets a folder, `jobs/<id>/`:
 
-- `job.json`: the approved scope, each test round and a log
-- `1-developer.md` and `1-developer.json`: the handoff to the tester, for people and for agents
+- `job.json`: the approved scope, each check and test run, and a log
+- `1-developer.md` and `1-developer.json`: Max's handoff to Tess, for people and for agents
+- `2-tester.md` and `2-tester.json`: Tess's verdict, results and defects
 
 This repository is public. Keep client names, personal data and confidential details out of jobs.
 
@@ -76,6 +94,7 @@ Each agent is built on its own branch, named `agent/<name>`:
 |---|---|
 | `main` | The working team: every agent who has joined |
 | `agent/max` | Max, the developer |
+| `agent/tess` | Tess, the tester |
 | `agent/<name>` | The next agent, started from the latest `main` |
 
 An agent joins the team when the owner merges their branch into `main`. Agents can only work together once they are on the same branch, so run real jobs from `main`.
@@ -93,7 +112,7 @@ To add one, copy the `chartwright` block in [`.claude/company/config.json`](.cla
 | Path | Contents |
 |---|---|
 | `.claude/agents/` | One file per agent: role, method and boundaries |
-| `.claude/skills/develop/` | The `/develop` command |
+| `.claude/skills/` | The commands `/develop` and `/test-job` |
 | `.claude/company/config.json` | Products, round limit and protected files |
 | `.claude/company/guard.mjs`, `rules.mjs` | The safety guard and its rules |
 | `.claude/company/job.mjs`, `products.mjs` | Job records, checks and finding products |
@@ -108,7 +127,6 @@ node --test .claude/company/test/company.test.mjs
 
 ## Next steps
 
-1. A first real job for Max
-2. The tester, who picks up Max's handoff
-3. Connecting Blue and Charlie to the job record
-4. Product manager, project manager and operations
+1. A first real job for Max and Tess
+2. Connecting Blue and Charlie to the job record
+3. Product manager, project manager and operations

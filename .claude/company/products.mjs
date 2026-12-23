@@ -25,15 +25,15 @@ export function product(name) {
     name, root: locate(name), protected: [...config.protected, ...(p.protected ?? [])] }
 }
 
-/** Products with an approved job that the developer may still change. */
-export function openProducts() {
+/** Products with a job in one of these states. */
+export function openProducts(states) {
   if (!existsSync(jobs)) return []
   const names = new Set()
   for (const id of readdirSync(jobs)) {
     const file = join(jobs, id, 'job.json')
     if (!existsSync(file)) continue
     const job = JSON.parse(readFileSync(file, 'utf8'))
-    if (['in_development', 'verified'].includes(job.status)) names.add(job.product)
+    if (states.includes(job.status)) names.add(job.product)
   }
   return [...names].map(product).filter((p) => p?.root)
 }

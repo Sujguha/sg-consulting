@@ -17,11 +17,11 @@ export function pathProblem(path, status, config) {
 }
 
 const COMMANDS = [
-  [/\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*?\s+(push|commit|merge|rebase|reset|clean|stash|checkout|switch|restore|branch|tag|config|remote|cherry-pick|revert|am|apply|update-ref|worktree)\b/, 'the developer only reads with git; branches, commits and pushes happen later'],
+  [/\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*?\s+(push|commit|merge|rebase|reset|clean|stash|checkout|switch|restore|branch|tag|config|remote|cherry-pick|revert|am|apply|update-ref|worktree)\b/, 'agents only read with git; branches, commits and pushes happen later'],
   [/\bwrangler(?:@\S+)?(?=\s|$)(?!.*--dry-run)/, 'Cloudflare commands are for operations (a deploy with --dry-run is fine)'],
   [/\bnpm\s+(?:run\s+)?(?:run-script\s+)?(deploy|db:migrate)\S*/, 'deployments and database changes are for operations'],
   [/\b(npm|yarn|pnpm)\s+(publish|login|token)\b/, 'publishing is not part of this job'],
-  [/(^|[\s;&|(])gh\s/, 'GitHub actions are done by the coordinator after your approval step'],
+  [/(^|[\s;&|(])gh\s/, 'GitHub actions are done by the coordinator after the owner agrees'],
   [/\brm\s+-\w*[rf]\w*\s+(\/(?!tmp\/\w)|~|\.\s*$|\.\/?\s|\.\.)/, 'this would delete far more than the job needs'],
   [/job\.mjs/, 'only the coordinator updates the job record'],
 ]

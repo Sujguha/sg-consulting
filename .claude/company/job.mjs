@@ -1,6 +1,7 @@
 // The shared job record. Every role reads it, and each adds its own handoff.
 // Records live here in jobs/; the code stays in the product's own repository.
-//   node .claude/company/job.mjs setup PRODUCT | new < scope.json | verify ID | handoff ID < report.json | show ID
+//   node .claude/company/job.mjs setup PRODUCT | new < scope.json | verify ID | handoff ID < report.json
+//                                 | test ID | result ID < report.json | show ID
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,6 +49,10 @@ const list = (v, name) =>
   v === undefined ? [] : Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : stop(`"${name}" must be a list of texts.`)
 
 // A snapshot of all work, committed or not, without touching the real index.
+const changed = (from, to) => {
+  const f = git(['diff', '--no-renames', '--name-status', '-z', from, to]).split('\0').filter(Boolean)
+  return Array.from({ length: f.length / 2 }, (_, i) => ({ status: f[2 * i], path: f[2 * i + 1] }))
+}
 function snapshot(base) {
   const dir = mkdtempSync(join(tmpdir(), 'job-'))
   const env = { GIT_INDEX_FILE: join(dir, 'index') }
@@ -55,15 +60,28 @@ function snapshot(base) {
     git(['read-tree', 'HEAD'], env)
     git(['add', '-A'], env)
     const tree = git(['write-tree'], env)
-    const out = git(['diff', '--no-renames', '--name-status', '-z', base, tree])
-    const f = out.split('\0').filter(Boolean)
-    const files = []
-    for (let i = 0; i < f.length; i += 2) files.push({ status: f[i], path: f[i + 1] })
-    return { fingerprint: tree, files }
+    return { fingerprint: tree, files: changed(base, tree) }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+function runChecks() {
+  return p.checks.map((c) => {
+    const t = Date.now()
+    const r = spawnSync(c.command, { cwd: root, shell: true, encoding: 'utf8', timeout: c.timeoutSeconds * 1000, maxBuffer: 1 << 28 })
+    const output = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`
+    return { name: c.name, command: c.command, ok: r.status === 0, exitCode: r.status, seconds: Math.round((Date.now() - t) / 1000), tail: output.slice(-4000) }
+  })
+}
+const printChecks = (checks) => {
+  for (const c of checks) console.log(`${c.ok ? 'PASS' : 'FAIL'} ${c.name} (${c.seconds}s)${c.ok ? '' : `\n${c.tail}`}`)
+}
+const withoutOutput = (checks) => checks.map(({ tail, ...c }) => c) // full output stays out of the repository
+const onBranch = (job) => {
+  if (git(['branch', '--show-current']) !== job.branch) stop(`Switch ${p.name} to ${job.branch} first.`)
+}
+const bullets = (items) => (items.length ? items.map((i) => `- ${i}`).join('\n') : '- None reported')
 
 const commands = {
   setup(name) {
@@ -108,30 +126,27 @@ const commands = {
   verify(id) {
     const job = load(id)
     if (job.status === 'needs_owner') stop('needs_owner: this job is waiting for the owner. Close it or open a new one.')
-    if (git(['branch', '--show-current']) !== job.branch) stop(`Switch to ${job.branch} first.`)
+    if (!['in_development', 'verified', 'ready_for_test'].includes(job.status)) stop(`This job is ${job.status}, not in development.`)
+    onBranch(job)
     const before = snapshot(job.base)
     if (!before.files.length) stop('Nothing has changed yet.')
     const problems = before.files.map((f) => pathProblem(f.path, f.status, p)).filter(Boolean)
-    const checks = problems.length ? [] : p.checks.map((c) => {
-      const t = Date.now()
-      const r = spawnSync(c.command, { cwd: root, shell: true, encoding: 'utf8', timeout: c.timeoutSeconds * 1000, maxBuffer: 1 << 28 })
-      const output = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`
-      return { name: c.name, command: c.command, ok: r.status === 0, exitCode: r.status, seconds: Math.round((Date.now() - t) / 1000), tail: output.slice(-4000) }
-    })
+    const checks = problems.length ? [] : runChecks()
     const after = snapshot(job.base)
     if (after.fingerprint !== before.fingerprint) problems.push('running the checks changed files in the repository')
     const ok = !problems.length && checks.every((c) => c.ok)
     job.rounds.push({
       at: now(), ok, fingerprint: after.fingerprint, problems, files: after.files,
-      checks: checks.map(({ tail, ...c }) => c), // full output stays out of the repository
+      checks: withoutOutput(checks),
     })
+    const round = job.rounds.length - (job.roundsBefore ?? 0) // rounds since the tester last sent it back
     const protectedHit = before.files.some((f) => pathProblem(f.path, f.status, p))
-    job.status = ok ? 'verified' : protectedHit || job.rounds.length >= config.maxRounds ? 'needs_owner' : 'in_development'
-    job.log.push({ at: now(), by: 'check', event: `round ${job.rounds.length}: ${ok ? 'passed' : 'failed'}` })
+    job.status = ok ? 'verified' : protectedHit || round >= config.maxRounds ? 'needs_owner' : 'in_development'
+    job.log.push({ at: now(), by: 'check', event: `round ${round}: ${ok ? 'passed' : 'failed'}` })
     save(job)
     for (const problem of problems) console.log(`PROBLEM ${problem}`)
-    for (const c of checks) console.log(`${c.ok ? 'PASS' : 'FAIL'} ${c.name} (${c.seconds}s)${c.ok ? '' : `\n${c.tail}`}`)
-    console.log(`Round ${job.rounds.length} of ${config.maxRounds}: ${job.status}`)
+    printChecks(checks)
+    console.log(`Round ${round} of ${config.maxRounds}: ${job.status}`)
     if (!ok) process.exitCode = 1
   },
 
@@ -147,7 +162,11 @@ const commands = {
       return { ...c, how: text(a.how, `criteria ${c.n} how`), evidence: text(a.evidence, `criteria ${c.n} evidence`) }
     })
     const files = last.files
+    const tested = job.tests?.at(-1)
     const flags = [
+      ...(tested ? changed(tested.fingerprint, last.fingerprint) : [])
+        .filter((f) => f.status !== 'A' && p.tests.some((t) => under(f.path, t)))
+        .map((f) => `test file ${f.status === 'D' ? 'deleted' : 'changed'} since the tester's last run: ${f.path}`),
       ...files.filter((f) => f.status !== 'A' && p.tests.some((t) => under(f.path, t)))
         .map((f) => `existing test file ${f.status === 'D' ? 'deleted' : 'changed'}: ${f.path}`),
       ...files.flatMap((f) => Object.entries(p.flag).filter(([path]) => under(f.path, path)).map(([path, why]) => `${why}: ${path}`)),
@@ -158,7 +177,6 @@ const commands = {
       checks: last.checks, rounds: job.rounds.length,
       risks: list(r.risks, 'risks'), tryByHand: list(r.tryByHand, 'tryByHand'), notes: list(r.notes, 'notes'),
     }
-    const bullets = (items) => (items.length ? items.map((i) => `- ${i}`).join('\n') : '- None reported')
     writeFileSync(join(folder(id), '1-developer.json'), JSON.stringify(h, null, 2) + '\n')
     writeFileSync(join(folder(id), '1-developer.md'), `# ${job.title}
 
@@ -202,6 +220,93 @@ ${files.map((f) => `- ${{ A: 'added', M: 'changed', D: 'deleted' }[f.status] ?? 
     for (const f of flags) console.log(`FLAG ${f}`)
   },
 
+  test(id) {
+    const job = load(id)
+    if (job.status !== 'ready_for_test') stop(`This job is ${job.status}, not ready_for_test.`)
+    if (!p.tests.length) stop(`${p.name} has no test folder in config.json.`)
+    onBranch(job)
+    if (snapshot(job.base).fingerprint !== job.rounds.at(-1).fingerprint) stop('The code differs from what the developer handed over. Verify and hand off again.')
+    job.status = 'in_test'
+    job.log.push({ at: now(), by: 'tester', event: 'testing started' })
+    save(job)
+    console.log(`Testing ${id}\nProduct ${p.name} at ${root}\nTest folders ${p.tests.join(', ')}`)
+  },
+
+  result(id) {
+    const job = load(id)
+    if (job.status !== 'in_test') stop(`This job is ${job.status}, not in_test. Run test first.`)
+    onBranch(job)
+    const r = input()
+    const one = (v, allowed, name) => (allowed.includes(v) ? v : stop(`"${name}" must be one of: ${allowed.join(', ')}.`))
+    const answers = Array.isArray(r.criteria) ? r.criteria : []
+    const criteria = job.criteria.map((c) => {
+      const a = answers.find((x) => x?.n === c.n) ?? stop(`Criterion ${c.n} has no result.`)
+      return { ...c, result: one(a.result, ['pass', 'fail', 'not_tested'], `criteria ${c.n} result`), evidence: text(a.evidence, `criteria ${c.n} evidence`) }
+    })
+    const defects = (Array.isArray(r.defects) ? r.defects : stop('"defects" must be a list; use [] for none.')).map((d, i) => ({
+      title: text(d?.title, `defect ${i + 1} title`), severity: one(d.severity, ['blocker', 'major', 'minor'], `defect ${i + 1} severity`),
+      steps: text(d.steps, `defect ${i + 1} steps`), expected: text(d.expected, `defect ${i + 1} expected`), actual: text(d.actual, `defect ${i + 1} actual`),
+    }))
+    const serious = defects.some((d) => d.severity !== 'minor')
+    if (criteria.some((c) => c.result === 'fail') && !serious) stop('A criterion failed, so describe it as a major or blocker defect.')
+    const summary = text(r.summary, 'summary')
+    const tryByHand = list(r.tryByHand, 'tryByHand')
+    const notCovered = list(r.notCovered, 'notCovered')
+
+    const before = snapshot(job.base)
+    const files = changed(job.rounds.at(-1).fingerprint, before.fingerprint)
+    const outside = files.filter((f) => !p.tests.some((t) => under(f.path, t)))
+    if (outside.length) stop(`The tester may only change test files. Undo: ${outside.map((f) => f.path).join(', ')}`)
+    const checks = runChecks()
+    printChecks(checks)
+    if (snapshot(job.base).fingerprint !== before.fingerprint) stop('Running the checks changed files in the repository. Undo that first.')
+    if (checks.some((c) => !c.ok) && !serious) stop('The tests fail but no major or blocker defect explains it.')
+
+    const verdict = serious ? 'failed' : criteria.some((c) => c.result === 'not_tested') ? 'passed_with_gaps' : 'passed'
+    job.tests = [...(job.tests ?? []), { at: now(), verdict, fingerprint: before.fingerprint, defects: defects.map(({ title, severity }) => ({ title, severity })) }]
+    const cycle = job.tests.length
+    job.status = verdict !== 'failed' ? 'ready_for_release' : cycle >= config.maxTestCycles ? 'needs_owner' : 'in_development'
+    if (job.status === 'in_development') job.roundsBefore = job.rounds.length
+    const to = { ready_for_release: 'release manager', needs_owner: 'owner', in_development: 'developer' }[job.status]
+    const flags = files.filter((f) => f.status !== 'A').map((f) => `test file ${f.status === 'D' ? 'deleted' : 'changed'} by the tester: ${f.path}`)
+    const h = { job: id, product: p.name, from: 'tester', to, at: now(), branch: job.branch, cycle, verdict, summary, criteria, defects, files, flags, checks: withoutOutput(checks), tryByHand, notCovered }
+    writeFileSync(join(folder(id), '2-tester.json'), JSON.stringify(h, null, 2) + '\n')
+    writeFileSync(join(folder(id), '2-tester.md'), `# ${job.title}: ${verdict.replaceAll('_', ' ')}
+
+Tess (tester) to ${to}. Product ${p.name}, job \`${id}\`, branch \`${job.branch}\`, test run ${cycle}.
+
+${summary}
+
+## Acceptance criteria
+
+${criteria.map((c) => `${c.n}. **${c.text}**\n   - Result: ${c.result.replace('_', ' ')}\n   - Evidence: ${c.evidence}`).join('\n')}
+
+## Defects
+
+${defects.length ? defects.map((d, i) => `### ${i + 1}. ${d.title} (${d.severity})\n\n- Steps: ${d.steps}\n- Expected: ${d.expected}\n- Actual: ${d.actual}`).join('\n\n') : 'None found.'}
+
+## Checks
+
+${h.checks.map((c) => `- ${c.name}: ${c.ok ? 'passed' : 'failed'} in ${c.seconds}s (\`${c.command}\`)`).join('\n')}
+
+## Test files
+
+${bullets(files.map((f) => `${{ A: 'added', M: 'changed', D: 'deleted' }[f.status] ?? f.status}: ${f.path}`))}
+
+## Try by hand
+
+${bullets(tryByHand)}
+
+## Not covered
+
+${bullets(notCovered)}
+`)
+    job.log.push({ at: now(), by: 'tester', event: `test run ${cycle}: ${verdict}` })
+    save(job)
+    console.log(`Verdict ${verdict}\nHandoff jobs/${id}/2-tester.md\nStatus ${job.status}`)
+    for (const f of flags) console.log(`FLAG ${f}`)
+  },
+
   show(id) {
     const { rounds, ...job } = load(id)
     console.log(JSON.stringify({ ...job, rounds: rounds.length, lastRound: rounds.at(-1) ?? null }, null, 2))
@@ -209,5 +314,5 @@ ${files.map((f) => `- ${{ A: 'added', M: 'changed', D: 'deleted' }[f.status] ?? 
 }
 
 const [command, id] = process.argv.slice(2)
-if (!Object.hasOwn(commands, command ?? '')) stop('Use: setup PRODUCT | new | verify ID | handoff ID | show ID')
+if (!Object.hasOwn(commands, command ?? '')) stop('Use: setup PRODUCT | new | verify ID | handoff ID | test ID | result ID | show ID')
 commands[command](id)
