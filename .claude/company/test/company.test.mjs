@@ -445,3 +445,8 @@ test('progress codes and kinds are checked', (t) => {
   assert.match(r.progress(['start', 'report', 'all'], '{"title":"a"}').out, /^Progress [a-f0-9]{8}/)
   assert.match(r.progress(['step', 'zzzz', 'done']).out, /No progress/)
 })
+
+test('the private page is never built inside this public repository', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../page.mjs', import.meta.url)), fileURLToPath(new URL('../../../docs/x', import.meta.url)), 'chartwright'], { encoding: 'utf8' })
+  assert.equal(r.status, 2)
+})
