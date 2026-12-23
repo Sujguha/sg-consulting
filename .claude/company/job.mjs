@@ -3,19 +3,16 @@
 //   node .claude/company/job.mjs setup PRODUCT | new < scope.json | verify ID | handoff ID < report.json
 //                                 | test ID | result ID < report.json | show ID
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { bullets, checkId, input, list, newId, now, stop, text } from './io.mjs'
+import { loadBrief, sliceOf } from './plan.mjs'
 import { company, config, jobs, product } from './products.mjs'
 import { pathProblem, under } from './rules.mjs'
 
 let p // the product this command works on
 let root // its checkout
-const now = () => new Date().toISOString()
-const stop = (message) => {
-  console.error(message)
-  process.exit(1)
-}
 function use(name) {
   p = product(name) ?? stop(`Unknown product "${name}". Known: ${Object.keys(config.products).join(', ')}.`)
   root = p.root ?? stop(`${name} is not checked out here. Run: node .claude/company/job.mjs setup ${name}`)
@@ -25,10 +22,7 @@ function git(args, env = {}) {
   if (r.status !== 0) stop(`git ${args[0]} failed: ${r.stderr.trim()}`)
   return r.stdout.trim()
 }
-const folder = (id) => {
-  if (!/^[a-z0-9-]+$/.test(id ?? '')) stop('Give the job id, for example 2026-12-23-pdf-export.')
-  return join(jobs, id)
-}
+const folder = (id) => join(jobs, checkId(id))
 const load = (id) => {
   const file = join(folder(id), 'job.json')
   if (!existsSync(file)) stop(`No job "${id}".`)
@@ -36,17 +30,9 @@ const load = (id) => {
   use(job.product)
   return job
 }
+const allJobs = () => (existsSync(jobs) ? readdirSync(jobs) : [])
+  .map((id) => join(jobs, id, 'job.json')).filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, 'utf8')))
 const save = (job) => writeFileSync(join(folder(job.id), 'job.json'), JSON.stringify(job, null, 2) + '\n')
-const input = () => {
-  try {
-    return JSON.parse(readFileSync(0, 'utf8'))
-  } catch (e) {
-    stop(`The input is not valid JSON: ${e.message}`)
-  }
-}
-const text = (v, name) => (typeof v === 'string' && v.trim() ? v.trim() : stop(`"${name}" is missing.`))
-const list = (v, name) =>
-  v === undefined ? [] : Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : stop(`"${name}" must be a list of texts.`)
 
 // A snapshot of all work, committed or not, without touching the real index.
 const changed = (from, to) => {
@@ -81,7 +67,6 @@ const withoutOutput = (checks) => checks.map(({ tail, ...c }) => c) // full outp
 const onBranch = (job) => {
   if (git(['branch', '--show-current']) !== job.branch) stop(`Switch ${p.name} to ${job.branch} first.`)
 }
-const bullets = (items) => (items.length ? items.map((i) => `- ${i}`).join('\n') : '- None reported')
 
 const commands = {
   setup(name) {
@@ -99,23 +84,31 @@ const commands = {
   },
 
   new() {
-    const s = input()
+    let s = input()
+    let plan
+    if (s.brief) {
+      // The approved slice is the scope. Anything else in the input is ignored, so it cannot drift.
+      const brief = loadBrief(s.brief)
+      const slice = sliceOf(brief, s.slice)
+      const running = allJobs().find((j) => j.plan?.brief === brief.id && j.plan.slice === slice.n)
+      if (running) stop(`Slice ${slice.n} already has job ${running.id} (${running.status}).`)
+      plan = { brief: brief.id, slice: slice.n }
+      s = { ...slice, product: brief.product, source: `brief ${brief.id}, slice ${slice.n}` }
+    }
     use(s.product)
     const title = text(s.title, 'title')
     const goal = text(s.goal, 'goal')
-    const criteria = list(s.criteria, 'criteria').filter((c) => c.trim())
+    const criteria = list(s.criteria, 'criteria')
     if (!criteria.length) stop('At least one acceptance criterion is needed.')
     if (git(['status', '--porcelain'])) stop(p.name + ' has uncommitted changes. Commit or set them aside first.')
-    const slug = title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '')
-    let id = `${now().slice(0, 10)}-${slug || 'job'}`
-    for (let n = 2, first = id; existsSync(folder(id)); n++) id = `${first}-${n}`
+    const id = newId(title, jobs)
     let branch = git(['branch', '--show-current'])
     if (branch.startsWith('dev/')) stop(`${p.name} is still on ${branch} from an earlier job. Switch to the branch this job should start from.`)
     const base = git(['rev-parse', 'HEAD'])
     if (!branch || p.protectedBranches.includes(branch)) git(['switch', '-c', (branch = `dev/${id}`)])
     mkdirSync(folder(id), { recursive: true })
     save({
-      id, product: p.name, title, goal, criteria: criteria.map((c, i) => ({ n: i + 1, text: c })),
+      id, product: p.name, ...(plan && { plan }), title, goal, criteria: criteria.map((c, i) => ({ n: i + 1, text: c })),
       outOfScope: list(s.outOfScope, 'outOfScope'), source: s.source ?? 'owner',
       status: 'in_development', branch, base, createdAt: now(), rounds: [],
       log: [{ at: now(), by: 'owner', event: 'scope approved' }],

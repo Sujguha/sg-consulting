@@ -40,8 +40,9 @@ function repo(t, where = 'products/demo') {
   const job = (args, input) => exec(home)('node', ['.claude/company/job.mjs', ...args], input)
   const guard = (tool_name, tool_input, agent_type = 'max') =>
     exec(home)('node', ['.claude/company/guard.mjs'], typeof tool_name === 'string' ? JSON.stringify({ tool_name, tool_input, agent_type, cwd: home }) : 'not json').code
+  const plan = (args, input) => exec(home)('node', ['.claude/company/plan.mjs', ...args], input)
   const open = () => job(['new'], scope).out.match(/^Job (\S+)/)[1]
-  return { home, dir, run, put, job, guard, open }
+  return { home, dir, run, put, job, plan, guard, open }
 }
 
 test('a job goes from scope to handoff on its own branch', (t) => {
@@ -222,4 +223,25 @@ test('the guard keeps Tess in the test folders, and only while testing', (t) => 
   assert.equal(r.guard('Edit', f('src.txt'), 'max'), 2, 'Max waits while Tess tests')
   assert.equal(r.guard('Bash', { command: 'git push' }, 'tess'), 2)
   assert.equal(r.guard('Bash', { command: 'npm test' }, 'tess'), 0)
+})
+
+const slice = (n) => ({ title: `Part ${n}`, goal: `Goal ${n}`, why: 'useful', criteria: [`works ${n}`] })
+const brief = (extra) => JSON.stringify({ product: 'demo', title: 'Idea', problem: 'p', outcome: 'o', slices: [slice(1), slice(2)], ...extra })
+const briefed = (r) => r.plan(['brief'], brief()).out.match(/^Brief (\S+)/)[1]
+
+test('a job takes its scope word for word from the approved slice', (t) => {
+  const r = repo(t), b = briefed(r)
+  const out = r.job(['new'], JSON.stringify({ brief: b, slice: 2, criteria: ['something else'], product: 'other' })).out
+  const job = JSON.parse(readFileSync(join(r.home, 'jobs', out.match(/^Job (\S+)/)[1], 'job.json')))
+  assert.deepEqual([job.goal, job.criteria, job.plan, job.product], ['Goal 2', [{ n: 1, text: 'works 2' }], { brief: b, slice: 2 }, 'demo'])
+  assert.match(r.job(['new'], JSON.stringify({ brief: b, slice: 2 })).out, /already has job/)
+  assert.match(r.job(['new'], JSON.stringify({ brief: b, slice: 9 })).out, /no slice 9/)
+  assert.match(r.job(['new'], JSON.stringify({ brief: '../x', slice: 1 })).out, /Give the id/)
+})
+
+test('a brief with open questions or without criteria is not recorded', (t) => {
+  const r = repo(t)
+  assert.match(r.plan(['brief'], brief({ openQuestions: ['Who pays?'] })).out, /open questions/)
+  assert.match(r.plan(['brief'], brief({ slices: [{ ...slice(1), criteria: [] }] })).out, /no acceptance criteria/)
+  assert.ok(!existsSync(join(r.home, 'plans')))
 })
