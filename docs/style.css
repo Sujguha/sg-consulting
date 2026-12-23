@@ -53,6 +53,18 @@ details h4{margin:14px 0 4px;font-size:15px}details ol,details ul{padding-left:2
 .slices{list-style:none;padding:0;margin-top:12px}.slices li{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;padding:12px 0;border-top:2px solid var(--line)}.slices span{display:block;color:var(--soft);font-size:15px}
 #done p{padding:10px 0;border-top:2px solid var(--line)}#settings p{color:var(--soft);max-width:68ch}#settings input{max-width:420px}
 
+/* The progress page of one request. */
+.follow{outline:none;padding-bottom:60px}.back{display:inline-flex;align-items:center;min-height:44px;font-weight:650}
+.stage{background:color-mix(in srgb,var(--c) 26%,light-dark(#fff,#1e1d3b));border-radius:28px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px 48px;padding:32px 40px;margin-top:8px;align-items:center}
+.who{display:grid;justify-items:center}.who .bot{max-width:240px;cursor:default}.who .bubble{font-size:16px;max-width:280px}.who .plate{padding-top:10px}.stage h1{font-size:clamp(28px,4vw,42px);overflow-wrap:anywhere}
+.steps{list-style:none;padding:0;margin-top:24px}.steps li{position:relative;padding:0 0 22px 48px;color:light-dark(#4b4d66,#c9c6e6)}.steps li:last-child{padding-bottom:4px}.steps b{display:block;font-weight:600}.steps span{font-size:15px}
+.steps li::before{content:"";position:absolute;left:15px;top:4px;bottom:-4px;width:6px;background:light-dark(#cbc6e8,#4d4a80)}.steps li:last-child::before{display:none}
+.steps li::after{content:"";position:absolute;left:5px;top:0;width:26px;height:26px;border-radius:50%;border:3px solid var(--o);background:light-dark(#fff,#4d4a80)}
+.steps .past::before{background:var(--violet)}.steps .past::after{background:var(--violet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px}
+.steps .here{color:var(--ink)}.steps .here b{font-size:19px;font-weight:700}.steps .here::after{background:#ffd65c;animation:lamp 1.6s ease-in-out infinite}.steps .you::after{background:#ff6b57}
+.result{padding-top:36px}.result h2{margin-bottom:8px}.result>p{max-width:68ch;color:var(--soft)}.result>h3{margin:24px 0 6px}.pieces{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;margin-top:18px;align-items:start}.pieces>li{border:2px solid var(--line);background:var(--card);border-radius:20px;padding:18px 20px}.pieces p{color:var(--soft);margin-top:4px}.size{display:inline-block;margin-left:10px;padding:1px 10px;border-radius:20px;background:var(--hero);font-size:14px}
+.latest{margin-top:22px}.wide{width:100%;margin-top:8px;text-align:left;justify-content:flex-start}
+
 /* Talking to a robot. */
 dialog{border:0;padding:0;width:min(560px,calc(100vw - 32px));border-radius:28px;background:var(--card);color:var(--ink);overflow:clip auto}dialog::backdrop{background:#17152fb0}
 .chat-top{background:color-mix(in srgb,var(--c) 30%,light-dark(#fff,#1e1d3b));display:grid;grid-template-columns:150px 1fr;gap:18px;align-items:end;padding:22px 22px 0}.chat-top svg{display:block;width:100%}.chat-top div{align-self:center;padding-bottom:18px}.chat-top h2{font-size:30px}
@@ -70,5 +82,6 @@ dialog{border:0;padding:0;width:min(560px,calc(100vw - 32px));border-radius:28px
   .bot{grid-row:1/4;grid-column:1;position:relative;width:112px}.plate{grid-area:1/2;text-align:left;padding:2px 0 0}.plate b{display:inline;margin-right:7px}
   .bubble{grid-area:2/2;align-self:start;margin:7px 0 0;text-align:left;font-size:15px}.bubble::after{left:-9px;bottom:auto;top:12px;margin:0;border-width:0 0 2.5px 2.5px}
   .track{grid-area:3/2;background:none;border:0;padding:8px 0 0;min-height:0;margin:0}.pod{font-size:15px;text-align:left;justify-content:flex-start}
+  .stage{grid-template-columns:1fr;padding:24px 20px;border-radius:24px}.who{grid-template:auto 1fr/112px 1fr;column-gap:16px;justify-items:start}.who .bot{width:112px;grid-row:1/3}.who .bubble{grid-area:1/2;margin-top:4px;font-size:15px}.who .plate{grid-area:2/2}
   .chat-top:not(:has(img)){grid-template-columns:108px 1fr}
 }
