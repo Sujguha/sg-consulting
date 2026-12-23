@@ -68,6 +68,18 @@ Every job gets a folder, `jobs/<id>/`:
 
 This repository is public. Keep client names, personal data and confidential details out of jobs.
 
+## How new agents join
+
+Each agent is built on its own branch, named `agent/<name>`:
+
+| Branch | Contents |
+|---|---|
+| `main` | The working team: every agent who has joined |
+| `agent/max` | Max, the developer |
+| `agent/<name>` | The next agent, started from the latest `main` |
+
+An agent joins the team when the owner merges their branch into `main`. Agents can only work together once they are on the same branch, so run real jobs from `main`.
+
 ## Products
 
 | Product | Repository | Checks |
