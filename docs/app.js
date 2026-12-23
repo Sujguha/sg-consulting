@@ -5,6 +5,8 @@
   const REPO = 'Sujguha/sg-consulting'
   const DATA = `https://api.github.com/repos/${REPO}/contents/index.json?ref=records`
   const NOTES = `https://github.com/${REPO}/blob/records/`
+  // The owner's private room, where Dom and Sam work on the page. Only the owner can open it.
+  const ROOM = 'https://claude.ai/artifact/U1EbL7A8iR5M1hnQCj5jNX'
   const $ = (id) => document.getElementById(id)
   const store = {
     get: (k) => { try { return localStorage.getItem(k) } catch { return null } },
@@ -21,6 +23,12 @@
   const link = (command) => `https://claude.ai/code/new?repo=${REPO}&q=${encodeURIComponent(command)}`
   const go = (label, command, quiet) => h('a', { class: `go${quiet ? ' quiet' : ''}`, href: link(command), target: '_blank', rel: 'noopener' }, label)
   const copy = (command) => h('button', { type: 'button', class: 'quiet', on: () => navigator.clipboard.writeText(command).then(() => toast('Command copied'), () => toast(command)) }, 'Copy command')
+  // From the public page: into the private room, with the idea on the clipboard, since a link cannot carry it.
+  const enter = (label, idea) => {
+    const a = h('a', { class: 'go', href: ROOM, target: '_blank', rel: 'noopener' }, label)
+    a.addEventListener('click', () => { const t = idea?.().trim(); if (t) navigator.clipboard?.writeText(t).then(() => toast('Your idea is copied. Paste it in the room.'), () => {}) })
+    return a
+  }
   let timer
   const toast = (t) => { $('toast').textContent = t; clearTimeout(timer); timer = setTimeout(() => ($('toast').textContent = ''), 4000) }
   const ago = (iso) => {
@@ -284,16 +292,16 @@
     const ask = (labelText, holder, buttons) => {
       const box = h('textarea', { id: 'chat-text', rows: 3, maxlength: 3000, placeholder: holder })
       box.value = $('idea').value
-      const links = buttons.map(([label, c, needs], i) => { if (c === 'brief' && Live.on) return [here(label, false, () => (box.value.trim() ? begin('brief', box.value.trim()) : (box.focus(), toast('Write something first')))), c]; const a = go(label, '/', i > 0); a.addEventListener('click', (e) => { if (needs && !box.value.trim()) { e.preventDefault(); box.focus(); toast('Write something first') } }); if (c === 'brief') follow(a, 'brief', () => command(c, box.value), () => box.value.trim()); return [a, c] })
-      const set = () => { for (const [a, c] of links) a.href = link(command(c, box.value)) }
+      const links = buttons.map(([label, c, needs], i) => { if (c === 'brief' && Live.on) return [here(label, false, () => (box.value.trim() ? begin('brief', box.value.trim()) : (box.focus(), toast('Write something first')))), c]; if (c === 'brief') return [enter(label, () => box.value), c]; const a = go(label, '/', i > 0); a.addEventListener('click', (e) => { if (needs && !box.value.trim()) { e.preventDefault(); box.focus(); toast('Write something first') } }); return [a, c] })
+      const set = () => { for (const [a, c] of links) if (c !== 'brief') a.href = link(command(c, box.value)) }
       box.addEventListener('input', () => { $('idea').value = box.value; keep(); set() }); set()
       return [h('label', { for: 'chat-text' }, labelText), box, h('div', { class: 'row' }, links.map(([a]) => a))]
     }
     const part = {
-      dom: () => ask('What is the idea?', 'People want to share a dashboard as a PDF', [['Brief Dom', 'brief', true]]),
+      dom: () => ask('What is the idea?', 'People want to share a dashboard as a PDF', [['Talk to Dom', 'brief', true]]),
       max: () => ask('What should I build?', 'Show a clear message when an uploaded file is empty', [['Give it to Max', 'develop', true]]),
       otto: () => ask('What did you notice? (optional)', 'The upload has been slow since this morning', [['Check the live product', 'check-live', false]]),
-      sam: () => [h('div', { class: 'row' }, tracked('Ask for a status report', 'report', '/team-status', 'Status report'), data.briefs.filter((b) => !b.planned && b.slices.length > 1).map((b) => tracked(`Plan "${b.title}"`, 'plan', `/plan-work ${b.id}`, b.title, true, b.id)))],
+      sam: () => [h('div', { class: 'row' }, !Live.on && enter('Talk to Sam'), tracked(Live.on ? 'Ask for a status report' : 'Status of all jobs, in Claude Code', 'report', '/team-status', 'Status report', !Live.on), data.briefs.filter((b) => !b.planned && b.slices.length > 1).map((b) => tracked(`Plan "${b.title}"`, 'plan', `/plan-work ${b.id}`, b.title, true, b.id)))],
       charlie: () => [h('div', { class: 'row' }, go('Standup', '/charlie standup'), go('Retro', '/charlie retro', true), go('Release train', '/charlie train', true))],
       blue: () => [h('div', { class: 'row' }, h('a', { class: 'go', href: 'https://blue.sg-consulting.store/', target: '_blank', rel: 'noopener' }, 'Open Blue'))],
       tess: () => [],
@@ -342,15 +350,14 @@
   // The start buttons follow what is typed.
   const command = (c, idea = $('idea').value) => `/${c} ${$('product').value || data.products[0]}${idea.trim() ? ` ${idea.trim()}` : ''}`
   const needIdea = (e) => { if (!$('idea').value.trim()) { e.preventDefault(); $('idea').focus(); toast('Write down what you want first') } }
-  const links = [['brief', 'dom', Live.on ? 'Talk to Dom' : 'Brief Dom'], ['develop', 'max', 'Straight to Max']].map(([c, id, label], i) => {
-    const a = c === 'brief' && Live.on ? here(label, false, () => ($('idea').value.trim() ? begin('brief', $('idea').value.trim()) : ($('idea').focus(), toast('Write down what you want first')))) : go(label, '/', i > 0)
+  const links = [['brief', 'dom', 'Talk to Dom'], ['develop', 'max', 'Straight to Max']].map(([c, id, label], i) => {
+    const a = c === 'brief' && Live.on ? here(label, false, () => ($('idea').value.trim() ? begin('brief', $('idea').value.trim()) : ($('idea').focus(), toast('Write down what you want first')))) : c === 'brief' ? enter(label, () => $('idea').value) : go(label, '/', i > 0)
     a.prepend(Crew.head(id))
-    if (c !== 'brief' || !Live.on) a.addEventListener('click', needIdea)
-    if (c === 'brief' && !Live.on) follow(a, 'brief', () => command(c), () => $('idea').value.trim())
+    if (c !== 'brief') a.addEventListener('click', needIdea)
     $('ways').append(a)
     return [a, c]
   })
-  const ways = () => { links[1][0].hidden = $('product').value === 'new'; for (const [a, c] of links) a.href = link(command(c)) }
+  const ways = () => { links[1][0].hidden = $('product').value === 'new'; for (const [a, c] of links) if (c !== 'brief') a.href = link(command(c)) }
   const keep = () => { store.set('idea', $('idea').value); ways() }
   $('idea').value = store.get('idea') ?? ''
   $('idea').addEventListener('input', keep)
