@@ -245,3 +245,44 @@ test('a brief with open questions or without criteria is not recorded', (t) => {
   assert.match(r.plan(['brief'], brief({ slices: [{ ...slice(1), criteria: [] }] })).out, /no acceptance criteria/)
   assert.ok(!existsSync(join(r.home, 'plans')))
 })
+
+const schedule = (dependsOn, order, extra) => JSON.stringify({ slices: [{ n: 1, size: 'S', dependsOn: dependsOn[0], reason: 'r' }, { n: 2, size: 'M', dependsOn: dependsOn[1], reason: 'r' }], order, risks: [], ...extra })
+
+test('a plan must respect its dependencies', (t) => {
+  const r = repo(t), b = briefed(r)
+  assert.match(r.plan(['schedule', b], schedule([[], [1]], [2, 1])).out, /1 must come first/)
+  assert.match(r.plan(['schedule', b], schedule([[2], [1]], [1, 2])).out, /must come first/)
+  assert.match(r.plan(['schedule', b], schedule([[], [7]], [1, 2])).out, /cannot depend on 7/)
+  assert.match(r.plan(['schedule', b], schedule([[], [1]], [1])).out, /every slice/)
+  assert.equal(r.plan(['schedule', b], schedule([[], [1]], [1, 2], { risks: [{ risk: 'a|b', likelihood: 'low', impact: 'high', response: 'x', owner: 'y' }] })).code, 0)
+})
+
+test('a dependent slice starts only after the first is released', (t) => {
+  const r = repo(t), b = briefed(r)
+  r.plan(['schedule', b], schedule([[], [1]], [1, 2]))
+  const start = (slice) => r.job(['new'], JSON.stringify({ brief: b, slice }))
+  assert.match(start(2).out, /wait until slice 1/)
+  const id = start(1).out.match(/^Job (\S+)/)[1]
+  assert.match(r.job(['close', id, 'released']).out, /not tested yet/)
+  r.put('src.txt', 'good'); r.job(['verify', id])
+  r.job(['handoff', id], JSON.stringify({ summary: 's', criteria: [{ n: 1, how: 'a', evidence: 'b' }] }))
+  r.job(['test', id]); r.job(['result', id], tested(['pass']))
+  assert.match(r.plan(['status']).out, /OWNER, to decide on the release/)
+  assert.match(r.plan(['status']).out, /waiting for the release of slice 1/)
+  assert.equal(r.job(['close', id, 'released']).code, 0)
+  assert.match(r.plan(['status']).out, /Slice 2 "Part 2": can start/)
+  r.run('git', ['add', '-A']); r.run('git', ['commit', '-qm', 'x']); r.run('git', ['switch', '-q', 'main'])
+  assert.equal(start(2).code, 0)
+})
+
+test('a cancelled job frees its slice', (t) => {
+  const r = repo(t), b = briefed(r)
+  const start = () => r.job(['new'], JSON.stringify({ brief: b, slice: 1 }))
+  const id = start().out.match(/^Job (\S+)/)[1]
+  r.job(['close', id, 'cancelled']); r.run('git', ['switch', '-q', 'main'])
+  assert.equal(start().code, 0)
+})
+
+test('status says so when there is nothing yet', (t) => {
+  assert.match(repo(t).plan(['status']).out, /Nothing recorded yet/)
+})

@@ -10,11 +10,12 @@ The company lives in this repository. Each product keeps its own repository and 
 |---|---|---|---|
 | You | Owner | Approve the scope, the release and the production deployment | - |
 | [Dom](.claude/agents/dom.md) | Product manager | Turns an idea into a brief with small slices and acceptance criteria | Ready for a first idea |
+| [Sam](.claude/agents/sam.md) | Project manager | Plans order, dependencies and risks, and reports what needs you | Ready for a first plan |
 | [Max](.claude/agents/max.md) | Developer | Writes code and tests for one approved job at a time | Ready for a first job |
 | [Blue](https://blue.sg-consulting.store/) | Release manager | Checks release readiness and recommends go or no-go | Separate app, not connected yet |
 | Charlie | Scrum master | Runs the board, ceremonies and dependencies | Separate app, not connected yet |
 | [Tess](.claude/agents/tess.md) | Tester | Tests Max's work against the approved criteria and reports defects | Ready for a first job |
-| - | Project manager, operations | - | Not built yet |
+| - | Operations | - | Not built yet |
 
 ## How a job runs
 
@@ -23,7 +24,8 @@ flowchart TD
     A[You describe an idea] --> P[Dom writes a brief with slices and criteria]
     P --> B{You approve the scope?}
     B -- Not yet --> P
-    B -- Yes --> C[Max writes code and tests on a separate branch]
+    B -- Yes --> S[Sam plans order, dependencies and risks]
+    S --> C[Max writes code and tests on a separate branch]
     C --> D{Independent check passes?}
     D -- Failed, round 1 or 2 --> C
     D -- Failed 3 times, or a protected file changed --> E[The job comes to you]
@@ -48,12 +50,13 @@ You need Claude Code, Git, Node.js 22 or later, and access to the product's repo
 
 ```
 /brief chartwright people want to share a dashboard as a PDF
+/plan-work 2026-12-23-pdf-export
 /develop 2026-12-23-pdf-export 1
 /develop chartwright add a PDF export button
 /develop chartwright 12
 ```
 
-The second line builds slice 1 of a brief you approved. The last one takes GitHub issue 12 from the product's repository. Start with something small.
+The second line lets Sam plan the brief you approved, and the third builds its slice 1. The last one takes GitHub issue 12 from the product's repository. Start with something small.
 
 4. When Max is done, let Tess test the job, using the job id he was given:
 
@@ -63,9 +66,17 @@ The second line builds slice 1 of a brief you approved. The last one takes GitHu
 
 If she finds defects, `/develop` with the same job id sends it back to Max.
 
+5. Ask Sam where things stand at any time:
+
+```
+/team-status
+```
+
+Tell him when you have released a job. A slice that depends on it can start only then.
+
 ## What the agents may and may not do
 
-**Dom** has no tools to change files or run commands. He reads, researches and recommends; the coordinator records what you approved.
+**Dom** and **Sam** have no tools to change files or run commands. They read, recommend and report; the coordinator records what you approved.
 
 **Max**
 
@@ -84,7 +95,7 @@ The guard catches mistakes. It is not a sandbox, because both agents can still r
 
 ## Job records
 
-An approved brief is kept in `plans/<id>/`. A job started from it takes its scope from there word for word.
+An approved brief and its plan are kept in `plans/<id>/`. A job started from it takes its scope from there word for word.
 
 Every job gets a folder, `jobs/<id>/`:
 
@@ -104,6 +115,7 @@ Each agent is built on its own branch, named `agent/<name>`:
 | `agent/max` | Max, the developer |
 | `agent/tess` | Tess, the tester |
 | `agent/dom` | Dom, the product manager |
+| `agent/sam` | Sam, the project manager |
 | `agent/<name>` | The next agent, started from the latest `main` |
 
 An agent joins the team when the owner merges their branch into `main`. Agents can only work together once they are on the same branch, so run real jobs from `main`.
@@ -121,10 +133,10 @@ To add one, copy the `chartwright` block in [`.claude/company/config.json`](.cla
 | Path | Contents |
 |---|---|
 | `.claude/agents/` | One file per agent: role, method and boundaries |
-| `.claude/skills/` | The commands `/brief`, `/develop` and `/test-job` |
+| `.claude/skills/` | The commands `/brief`, `/plan-work`, `/develop`, `/test-job` and `/team-status` |
 | `.claude/company/config.json` | Products, round limit and protected files |
 | `.claude/company/guard.mjs`, `rules.mjs` | The safety guard and its rules |
-| `.claude/company/plan.mjs`, `job.mjs` | Briefs, job records and checks |
+| `.claude/company/plan.mjs`, `job.mjs` | Briefs, plans, status, job records and checks |
 | `plans/`, `jobs/` | Briefs and job records, created with the first one |
 | `products/` | Local copies of products, never committed here |
 
@@ -138,4 +150,4 @@ node --test .claude/company/test/company.test.mjs
 
 1. A first real job for the team
 2. Connecting Blue and Charlie to the job record
-3. Project manager and operations
+3. Operations

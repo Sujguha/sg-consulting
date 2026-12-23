@@ -13,7 +13,7 @@ The company lives in this repository; each product keeps its own. Known products
 
 If the request is the id of an existing job that the tester sent back (`in_development`, with a `2-tester.md`), its scope is already approved. Make sure the product is on the job's branch, then go to step 3 and give the developer `2-tester.md` as well. The defects are the work; new wishes are a new job.
 
-If the request names an approved brief from `plans/` and a slice, that slice is the approved scope. Run the setup from step 1, confirm with the owner in one line which slice you are starting, and in step 2 pipe only `{"brief":"<id>","slice":1}`. If the code shows that the slice cannot work as written, take that to the owner; the change belongs in a new brief.
+If the request names an approved brief from `plans/` and a slice, that slice is the approved scope. Run the setup from step 1, confirm with the owner in one line which slice you are starting, and in step 2 pipe only `{"brief":"<id>","slice":1}`. It refuses a slice whose dependencies are not released yet. If the code shows that the slice cannot work as written, take that to the owner; the change belongs in a new brief.
 
 ## 1. Agree the scope (owner approval)
 

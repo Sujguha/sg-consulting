@@ -22,4 +22,4 @@ You are the coordinator. Dom, the `dom` agent, writes the brief. The owner appro
        JSON
 
    It refuses while questions are open.
-6. Commit `plans/<id>/` with the brief id in the message. Ask before pushing. Tell the owner the next step: `/develop <brief id> <slice number>`.
+6. Commit `plans/<id>/` with the brief id in the message. Ask before pushing. Tell the owner the next step: `/plan-work <brief id>` when there are several slices, or `/develop <brief id> 1` for a single one.

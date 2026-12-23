@@ -1,13 +1,14 @@
 // The shared job record. Every role reads it, and each adds its own handoff.
 // Records live here in jobs/; the code stays in the product's own repository.
 //   node .claude/company/job.mjs setup PRODUCT | new < scope.json | verify ID | handoff ID < report.json
-//                                 | test ID | result ID < report.json | show ID
+//                                 | test ID | result ID < report.json
+//                                 | close ID released|cancelled | show ID
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bullets, checkId, input, list, newId, now, stop, text } from './io.mjs'
-import { loadBrief, sliceOf } from './plan.mjs'
+import { jobFor, loadBrief, sliceOf, waitingFor } from './plan.mjs'
 import { company, config, jobs, product } from './products.mjs'
 import { pathProblem, under } from './rules.mjs'
 
@@ -30,8 +31,6 @@ const load = (id) => {
   use(job.product)
   return job
 }
-const allJobs = () => (existsSync(jobs) ? readdirSync(jobs) : [])
-  .map((id) => join(jobs, id, 'job.json')).filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, 'utf8')))
 const save = (job) => writeFileSync(join(folder(job.id), 'job.json'), JSON.stringify(job, null, 2) + '\n')
 
 // A snapshot of all work, committed or not, without touching the real index.
@@ -90,8 +89,10 @@ const commands = {
       // The approved slice is the scope. Anything else in the input is ignored, so it cannot drift.
       const brief = loadBrief(s.brief)
       const slice = sliceOf(brief, s.slice)
-      const running = allJobs().find((j) => j.plan?.brief === brief.id && j.plan.slice === slice.n)
+      const running = jobFor(brief.id, slice.n)
       if (running) stop(`Slice ${slice.n} already has job ${running.id} (${running.status}).`)
+      const wait = waitingFor(brief.id, slice.n)
+      if (wait.length) stop(`Slice ${slice.n} has to wait until slice ${wait.join(', ')} is released.`)
       plan = { brief: brief.id, slice: slice.n }
       s = { ...slice, product: brief.product, source: `brief ${brief.id}, slice ${slice.n}` }
     }
@@ -300,12 +301,26 @@ ${bullets(notCovered)}
     for (const f of flags) console.log(`FLAG ${f}`)
   },
 
+  // Recorded on the owner's word only. It does not release anything itself.
+  close(id, how) {
+    if (!['released', 'cancelled'].includes(how)) stop('Say released or cancelled.')
+    const file = join(folder(id), 'job.json')
+    if (!existsSync(file)) stop(`No job "${id}".`)
+    const job = JSON.parse(readFileSync(file, 'utf8'))
+    if (['released', 'cancelled'].includes(job.status)) stop(`This job is already ${job.status}.`)
+    if (how === 'released' && job.status !== 'ready_for_release') stop(`This job is ${job.status}, so it is not tested yet.`)
+    job.status = how
+    job.log.push({ at: now(), by: 'owner', event: how })
+    save(job)
+    console.log(`Job ${id} ${how}`)
+  },
+
   show(id) {
     const { rounds, ...job } = load(id)
     console.log(JSON.stringify({ ...job, rounds: rounds.length, lastRound: rounds.at(-1) ?? null }, null, 2))
   },
 }
 
-const [command, id] = process.argv.slice(2)
-if (!Object.hasOwn(commands, command ?? '')) stop('Use: setup PRODUCT | new | verify ID | handoff ID | test ID | result ID | show ID')
-commands[command](id)
+const [command, ...args] = process.argv.slice(2)
+if (!Object.hasOwn(commands, command ?? '')) stop('Use: setup PRODUCT | new | verify ID | handoff ID | test ID | result ID | close ID released or cancelled | show ID')
+commands[command](...args)
