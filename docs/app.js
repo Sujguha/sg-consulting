@@ -1,6 +1,6 @@
 // Control room. Reads one file from the "records" branch, shows it as a room with the crew at work,
 // and builds links that open Claude Code. crew.js draws the robots.
-// It changes nothing itself. Everything from the records is shown as text, never as markup.
+// It changes nothing itself, except where live.js lets Dom and Sam work on the page. Everything from the records is shown as text, never as markup.
 {
   const REPO = 'Sujguha/sg-consulting'
   const DATA = `https://api.github.com/repos/${REPO}/contents/index.json?ref=records`
@@ -43,7 +43,24 @@
     // Claude Code opens in its own tab or app; this page turns into the progress page.
     setTimeout(() => { $('chat').close(); location.hash = code }, 60)
   })
-  const tracked = (label, kind, command, title, quiet) => { const a = go(label, command, quiet); follow(a, kind, () => command, () => title); return a }
+  // Where the page may ask Claude, Dom and Sam start right here instead.
+  const begin = (kind, idea, brief) => {
+    if (Live.state() !== 'ready') return toast(Live.state() === 'connecting' ? 'Still connecting, try again in a moment' : 'Claude cannot be reached from here')
+    const product = $('product').value || data.products[0]
+    if (kind === 'brief') { $('idea').value = ''; keep() }
+    if (dialog.open) dialog.close()
+    window.SHOW_SAMPLE = false
+    location.hash = Live.start(kind, product, idea, brief)
+  }
+  const here = (label, quiet, on) => h('button', { type: 'button', class: quiet ? 'quiet' : null, on }, label)
+  const toMax = (brief, n, label, quiet) => {
+    const command = Live.forMax(brief, n)
+    if (!command) return null
+    const a = go(label, command, quiet)
+    a.addEventListener('click', () => setTimeout(() => Live.sentToMax(brief, n), 60))
+    return a
+  }
+  const tracked = (label, kind, command, title, quiet, brief) => { if (Live.on) return here(label, quiet, () => begin(kind, '', brief)); const a = go(label, command, quiet); follow(a, kind, () => command, () => title); return a }
 
   // Where a job stands: the stop on the track, what to say, and the next command.
   const last = (j) => j.tests.at(-1)
@@ -91,11 +108,11 @@
     return h('article', { class: 'brief', id: `brief-${b.id}`, tabindex: '-1' }, h('h3', null, b.title), h('p', null, b.problem),
       h('ul', { class: 'slices' }, b.slices.map((s) => {
         const job = jobOf(s.n)
-        const wait = s.dependsOn.filter((d) => jobOf(d)?.status !== 'released')
-        const text = job ? (job.status === 'released' ? 'Released' : `${s.size ? `Size ${s.size}, with` : 'With'} ${stand(job).who.replace('You', 'you')}`) : wait.length ? `${s.size ? `Size ${s.size}. ` : ''}Waits until slice ${wait.join(' and ')} is released` : s.size ? `Size ${s.size}, can start` : 'Can start'
-        return h('li', null, h('div', null, `${s.n}. ${s.title}`, h('span', null, text)), !job && !wait.length && go('Start with Max', `/develop ${b.id} ${s.n}`, true))
+        const wait = s.dependsOn.filter((d) => jobOf(d)?.status !== 'released' && !b.slices.find((x) => x.n === d)?.sentAt)
+        const text = s.sentAt ? `Given to Max ${ago(s.sentAt)}, he works in Claude Code` : job ? (job.status === 'released' ? 'Released' : `${s.size ? `Size ${s.size}, with` : 'With'} ${stand(job).who.replace('You', 'you')}`) : wait.length ? `${s.size ? `Size ${s.size}. ` : ''}Waits until slice ${wait.join(' and ')} is released` : s.size ? `Size ${s.size}, can start` : 'Can start'
+        return h('li', null, h('div', null, `${s.n}. ${s.title}`, h('span', null, text)), !job && !wait.length && (Live.on && !window.SHOW_SAMPLE ? toMax(b.id, s.n, s.sentAt ? 'Open Max again' : 'Give it to Max', true) : go('Start with Max', `/develop ${b.id} ${s.n}`, true)))
       })),
-      !b.planned && b.slices.length > 1 && h('div', { class: 'row' }, tracked('Let Sam plan the order', 'plan', `/plan-work ${b.id}`, b.title)))
+      !b.planned && b.slices.length > 1 && h('div', { class: 'row' }, tracked('Let Sam plan the order', 'plan', `/plan-work ${b.id}`, b.title, false, b.id)))
   }
 
   const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -153,6 +170,11 @@
     $('follow').hidden = !on
     $('home').hidden = on
     if (!on) return was && scrollTo(0, 0)
+    if (Live.on && !window.SHOW_SAMPLE) {
+      if (Live.draw($('follow'), code, { max: toMax })) return
+      const wait = Live.state() === 'connecting'
+      return void $('follow').replaceChildren(h('div', { class: 'wrap' }, h('a', { class: 'back', href: '#the-room' }, 'Back to the room'), h('h1', null, wait ? 'Opening the conversation' : 'Nothing here'), h('p', { class: 'empty' }, wait ? 'One moment.' : 'This conversation does not exist, or it could not be loaded.')))
+    }
     const x = requests(d).find((r) => r.code === code)
     const mine = sent().find((r) => r.code === code)
     const back = h('a', { class: 'back', href: '#the-room' }, 'Back to the room')
@@ -262,7 +284,7 @@
     const ask = (labelText, holder, buttons) => {
       const box = h('textarea', { id: 'chat-text', rows: 3, maxlength: 3000, placeholder: holder })
       box.value = $('idea').value
-      const links = buttons.map(([label, c, needs], i) => { const a = go(label, '/', i > 0); a.addEventListener('click', (e) => { if (needs && !box.value.trim()) { e.preventDefault(); box.focus(); toast('Write something first') } }); if (c === 'brief') follow(a, 'brief', () => command(c, box.value), () => box.value.trim()); return [a, c] })
+      const links = buttons.map(([label, c, needs], i) => { if (c === 'brief' && Live.on) return [here(label, false, () => (box.value.trim() ? begin('brief', box.value.trim()) : (box.focus(), toast('Write something first')))), c]; const a = go(label, '/', i > 0); a.addEventListener('click', (e) => { if (needs && !box.value.trim()) { e.preventDefault(); box.focus(); toast('Write something first') } }); if (c === 'brief') follow(a, 'brief', () => command(c, box.value), () => box.value.trim()); return [a, c] })
       const set = () => { for (const [a, c] of links) a.href = link(command(c, box.value)) }
       box.addEventListener('input', () => { $('idea').value = box.value; keep(); set() }); set()
       return [h('label', { for: 'chat-text' }, labelText), box, h('div', { class: 'row' }, links.map(([a]) => a))]
@@ -271,7 +293,7 @@
       dom: () => ask('What is the idea?', 'People want to share a dashboard as a PDF', [['Brief Dom', 'brief', true]]),
       max: () => ask('What should I build?', 'Show a clear message when an uploaded file is empty', [['Give it to Max', 'develop', true]]),
       otto: () => ask('What did you notice? (optional)', 'The upload has been slow since this morning', [['Check the live product', 'check-live', false]]),
-      sam: () => [h('div', { class: 'row' }, tracked('Ask for a status report', 'report', '/team-status', 'Status report'), data.briefs.filter((b) => !b.planned && b.slices.length > 1).map((b) => tracked(`Plan "${b.title}"`, 'plan', `/plan-work ${b.id}`, b.title, true)))],
+      sam: () => [h('div', { class: 'row' }, tracked('Ask for a status report', 'report', '/team-status', 'Status report'), data.briefs.filter((b) => !b.planned && b.slices.length > 1).map((b) => tracked(`Plan "${b.title}"`, 'plan', `/plan-work ${b.id}`, b.title, true, b.id)))],
       charlie: () => [h('div', { class: 'row' }, go('Standup', '/charlie standup'), go('Retro', '/charlie retro', true), go('Release train', '/charlie train', true))],
       blue: () => [h('div', { class: 'row' }, h('a', { class: 'go', href: 'https://blue.sg-consulting.store/', target: '_blank', rel: 'noopener' }, 'Open Blue'))],
       tess: () => [],
@@ -311,7 +333,7 @@
     $('done').replaceChildren(...done.map((j) => h('p', null, `${j.title}: ${j.status} ${ago(j.log.at(-1).at)}`))); $('done-s').hidden = !done.length
     for (const id of opened) if ($(id)) $(id).open = true
     const pick = $('product').value || store.get('product')
-    $('product').replaceChildren(...d.products.map((p) => h('option', { value: p }, proper(p))))
+    $('product').replaceChildren(...d.products.map((p) => h('option', { value: p }, p === 'new' ? 'Something new' : proper(p))))
     if (d.products.includes(pick)) $('product').value = pick
     $('product').hidden = $('product-l').hidden = d.products.length < 2
     ways()
@@ -320,15 +342,15 @@
   // The start buttons follow what is typed.
   const command = (c, idea = $('idea').value) => `/${c} ${$('product').value || data.products[0]}${idea.trim() ? ` ${idea.trim()}` : ''}`
   const needIdea = (e) => { if (!$('idea').value.trim()) { e.preventDefault(); $('idea').focus(); toast('Write down what you want first') } }
-  const links = [['brief', 'dom', 'Brief Dom', true], ['develop', 'max', 'Straight to Max', true]].map(([c, id, label], i) => {
-    const a = go(label, '/', i > 0)
+  const links = [['brief', 'dom', Live.on ? 'Talk to Dom' : 'Brief Dom'], ['develop', 'max', 'Straight to Max']].map(([c, id, label], i) => {
+    const a = c === 'brief' && Live.on ? here(label, false, () => ($('idea').value.trim() ? begin('brief', $('idea').value.trim()) : ($('idea').focus(), toast('Write down what you want first')))) : go(label, '/', i > 0)
     a.prepend(Crew.head(id))
-    a.addEventListener('click', needIdea)
-    if (c === 'brief') follow(a, 'brief', () => command(c), () => $('idea').value.trim())
+    if (c !== 'brief' || !Live.on) a.addEventListener('click', needIdea)
+    if (c === 'brief' && !Live.on) follow(a, 'brief', () => command(c), () => $('idea').value.trim())
     $('ways').append(a)
     return [a, c]
   })
-  const ways = () => { for (const [a, c] of links) a.href = link(command(c)) }
+  const ways = () => { links[1][0].hidden = $('product').value === 'new'; for (const [a, c] of links) a.href = link(command(c)) }
   const keep = () => { store.set('idea', $('idea').value); ways() }
   $('idea').value = store.get('idea') ?? ''
   $('idea').addEventListener('input', keep)
@@ -343,6 +365,12 @@
   let shown
   async function load() {
     $('sample').textContent = window.SHOW_SAMPLE ? 'Back to the real room' : 'Show a sample day'
+    if (Live.on && !window.SHOW_SAMPLE) {
+      const s = Live.state()
+      $('state').textContent = { connecting: 'Connecting', ready: 'Dom and Sam are here', unavailable: 'Not connected' }[s]
+      say(s === 'unavailable' ? 'Dom and Sam cannot work here right now. Open this page in Claude while signed in, then reload it.' : '')
+      return render(Live.data(['chartwright', 'new']))
+    }
     if (window.SHOW_SAMPLE) { $('state').textContent = 'Sample day'; say('This is a sample day with made-up jobs. The buttons are real: they open Claude Code with the command filled in.'); return render(window.SAMPLE) }
     try {
       const key = store.get('key')
@@ -374,8 +402,13 @@
   // A progress page looks more often, and slows down before GitHub's limit is used up.
   let left = 60
   const next = () => setTimeout(() => { if (document.visibilityState === 'visible') load(); next() }, store.get('key') ? 10000 : left < 12 ? 300000 : $('follow').hidden ? 120000 : 30000)
-  next()
-  addEventListener('hashchange', () => { render(window.SHOW_SAMPLE ? window.SAMPLE : data); if (!$('follow').hidden) load() })
+  if (!Live.on) next()
+  addEventListener('hashchange', () => { render(window.SHOW_SAMPLE ? window.SAMPLE : data); if (Live.on || !$('follow').hidden) load() })
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && load())
+  if (Live.on) {
+    $('hint').textContent = 'Dom works right here and you can watch. Max needs a computer to build, so his part opens Claude Code.'
+    $('settings').hidden = $('refresh').hidden = true
+    Live.init(() => { if (!window.SHOW_SAMPLE) load() })
+  }
   load()
 }

@@ -23,6 +23,12 @@ The [control room](https://sujguha.github.io/sg-consulting/) shows the crew as r
 
 To switch it on once: Settings > Pages > Deploy from a branch > `main` and `/docs` > Save.
 
+### Working with Dom and Sam on the page
+
+A private version of the room lets Dom and Sam work on the page itself. You write to them there, watch what they read, answer their questions in a form and approve the brief or plan. Claude Code is not needed for this part. It runs as a private Claude artifact, because only there may a page ask Claude, with your own Claude plan. Max, Tess and Otto need a computer to build and test, so their buttons still open Claude Code, with the approved scope filled in.
+
+`node .claude/company/page.mjs FOLDER PRODUCT [BRANCH] [NOTE]` builds it, with a copy of the product's text files for Dom to read. The copy can be private: the command refuses a folder inside this repository. Conversations are kept with that page and not in `records`.
+
 ## How a job runs
 
 ```mermaid
