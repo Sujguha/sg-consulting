@@ -1,7 +1,7 @@
 ---
 name: develop
 description: Hand a feature, change or bug to Max, the Developer agent. Agrees scope with the owner, lets the developer build it, checks the result independently and prepares the handoff to the tester.
-argument-hint: "[product] [what to build, or an issue number]"
+argument-hint: "[product] [what to build, or an issue number] | [brief id] [slice number] | [job id sent back by the tester]"
 disable-model-invocation: true
 ---
 
@@ -10,6 +10,10 @@ Run this job: $ARGUMENTS
 You are the coordinator. Max, the `max` agent, is the developer and writes the code. You do not write or fix product code yourself.
 The company lives in this repository; each product keeps its own. Known products are in `.claude/company/config.json`. If the request does not name one and there are several, ask.
 `JOB` below means `node .claude/company/job.mjs`.
+
+If the request is the id of an existing job that the tester sent back (`in_development`, with a `2-tester.md`), its scope is already approved. Make sure the product is on the job's branch, then go to step 3 and give the developer `2-tester.md` as well. The defects are the work; new wishes are a new job.
+
+If the request names an approved brief from `plans/` and a slice, that slice is the approved scope. Run the setup from step 1, confirm with the owner in one line which slice you are starting, and in step 2 pipe only `{"brief":"<id>","slice":1}`. It refuses a slice whose dependencies are not released yet. If the code shows that the slice cannot work as written, take that to the owner; the change belongs in a new brief.
 
 ## 1. Agree the scope (owner approval)
 
@@ -64,4 +68,4 @@ Any code change after the last verify makes this fail; verify again. Then make t
 ## 6. Report to the owner
 
 Say what changed for users, which criteria have no automatic test, whether existing tests were changed, the risks, and the steps to try by hand.
-Then ask whether to push the product branch and open a **draft** pull request there, and whether to push the job record here. Do it only after a yes. Never merge or deploy: testing comes next, then the release manager, then the owner's decision.
+Then ask whether to push the product branch and open a **draft** pull request there, and whether to push the job record here. Do it only after a yes. Say that the next step is `/test-job <id>`. Never merge or deploy: testing comes next, then the release manager, then the owner's decision.

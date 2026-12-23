@@ -1,36 +1,153 @@
-# sg-consulting
+# SG Consulting: the virtual company
 
-A virtual company of AI agents, run in Claude Code. You are the owner: you approve the scope, the release and the production deployment.
+A small company of AI agents that builds software the way a delivery team does: clear scope, separate roles, independent checks and a human owner who decides. It runs in [Claude Code](https://code.claude.com/docs).
 
-| Role | Where | Status |
+The company lives in this repository. Each product keeps its own repository and receives changes as pull requests.
+
+## The team
+
+| Name | Role | What they do | Status |
+|---|---|---|---|
+| You | Owner | Approve the scope, the release and the production deployment | - |
+| [Dom](.claude/agents/dom.md) | Product manager | Turns an idea into a brief with small slices and acceptance criteria | Ready for a first idea |
+| [Sam](.claude/agents/sam.md) | Project manager | Plans order, dependencies and risks, and reports what needs you | Ready for a first plan |
+| [Max](.claude/agents/max.md) | Developer | Writes code and tests for one approved job at a time | Ready for a first job |
+| [Blue](https://blue.sg-consulting.store/) | Release manager | Checks release readiness and recommends go or no-go | Separate app, not connected yet |
+| Charlie | Scrum master | Runs the board, ceremonies and dependencies | Separate app, not connected yet |
+| [Tess](.claude/agents/tess.md) | Tester | Tests Max's work against the approved criteria and reports defects | Ready for a first job |
+| - | Operations | - | Not built yet |
+
+## How a job runs
+
+```mermaid
+flowchart TD
+    A[You describe an idea] --> P[Dom writes a brief with slices and criteria]
+    P --> B{You approve the scope?}
+    B -- Not yet --> P
+    B -- Yes --> S[Sam plans order, dependencies and risks]
+    S --> C[Max writes code and tests on a separate branch]
+    C --> D{Independent check passes?}
+    D -- Failed, round 1 or 2 --> C
+    D -- Failed 3 times, or a protected file changed --> E[The job comes to you]
+    D -- Yes --> F[Handoff note for the tester]
+    F --> G[Tess tests every criterion]
+    G -- Defects found --> C
+    G -- Failed 3 test runs --> E
+    G -- Passed, or passed with gaps --> H[You see the result and decide on the release]
+```
+
+Max's own word does not count as proof. The coordinator, the Claude Code session you are talking to, runs the tests again itself. If the code changes after that check, the handoff is refused until the check has run again. Tess then tests on her own terms: she plans her tests from the criteria before she reads Max's notes. She calls a criterion passed only if she saw it work; anything else is listed as not tested, for you to try.
+
+You are asked before any branch is pushed or pull request opened.
+
+## Get started
+
+You need Claude Code, Git, Node.js 22 or later, and access to the product's repository.
+
+1. Open this repository in Claude Code and trust the folder when asked. The safety guard only runs in a trusted folder.
+2. On the web, add the product's repository to the same session. On your own computer, the first job downloads it into `products/`.
+3. For a bigger idea, start with Dom. For something small and clear, go straight to Max:
+
+```
+/brief chartwright people want to share a dashboard as a PDF
+/plan-work 2026-12-23-pdf-export
+/develop 2026-12-23-pdf-export 1
+/develop chartwright add a PDF export button
+/develop chartwright 12
+```
+
+The second line lets Sam plan the brief you approved, and the third builds its slice 1. The last one takes GitHub issue 12 from the product's repository. Start with something small.
+
+4. When Max is done, let Tess test the job, using the job id he was given:
+
+```
+/test-job 2026-12-23-pdf-export
+```
+
+If she finds defects, `/develop` with the same job id sends it back to Max.
+
+5. Ask Sam where things stand at any time:
+
+```
+/team-status
+```
+
+Tell him when you have released a job. A slice that depends on it can start only then.
+
+## What the agents may and may not do
+
+**Dom** and **Sam** have no tools to change files or run commands. They read, recommend and report; the coordinator records what you approved.
+
+**Max**
+
+| Allowed | Not allowed |
+|---|---|
+| Change files in a product that has an approved job | Change anything else, including this repository |
+| Add new database migrations | Edit existing migrations |
+| Run tests and read the Git history | Commit, push, merge, publish or deploy |
+| Ask you when the scope is unclear | Change workflows, secrets files, licences or the product's protected files |
+
+**Tess** may change only the product's test folders, and only while she is testing. She never fixes the product. The Git, publishing and deployment limits are the same as for Max.
+
+A guard stops these actions before they happen, and the check after the work applies the same file rules again. Changed or deleted existing tests are flagged in the handoff.
+
+The guard catches mistakes. It is not a sandbox, because both agents can still run code. Keep production credentials out of their environment.
+
+## Job records
+
+An approved brief and its plan are kept in `plans/<id>/`. A job started from it takes its scope from there word for word.
+
+Every job gets a folder, `jobs/<id>/`:
+
+- `job.json`: the approved scope, each check and test run, and a log
+- `1-developer.md` and `1-developer.json`: Max's handoff to Tess, for people and for agents
+- `2-tester.md` and `2-tester.json`: Tess's verdict, results and defects
+
+This repository is public. Keep client names, personal data and confidential details out of jobs.
+
+## How new agents join
+
+Each agent is built on its own branch, named `agent/<name>`:
+
+| Branch | Contents |
+|---|---|
+| `main` | The working team: every agent who has joined |
+| `agent/max` | Max, the developer |
+| `agent/tess` | Tess, the tester |
+| `agent/dom` | Dom, the product manager |
+| `agent/sam` | Sam, the project manager |
+| `agent/<name>` | The next agent, started from the latest `main` |
+
+An agent joins the team when the owner merges their branch into `main`. Agents can only work together once they are on the same branch, so run real jobs from `main`.
+
+## Products
+
+| Product | Repository | Checks |
 |---|---|---|
-| Developer (Max) | [`.claude/agents/max.md`](.claude/agents/max.md), started with `/develop` | Ready for a first job |
-| Release manager (Blue) | Own web app | To be connected |
-| Scrum master (Charlie) | Own web app | To be connected |
-| Product manager, project manager, tester, operations | - | Not built |
+| Chartwright: turns spreadsheets into dashboards | [Sujguha/Chartwright](https://github.com/Sujguha/Chartwright) | `npm test` |
 
-The company lives here. Each product keeps its own repository and gets its changes as pull requests. Chartwright is the first product.
+To add one, copy the `chartwright` block in [`.claude/company/config.json`](.claude/company/config.json) and set its repository, branches, setup and test commands, and protected files.
 
-## Give Max a job
+## What is where
 
-Open this repository in Claude Code and type `/develop chartwright add a PDF export button`, or `/develop chartwright 12` for GitHub issue 12. If you use Claude Code on the web, add the product's repository to the session too.
+| Path | Contents |
+|---|---|
+| `.claude/agents/` | One file per agent: role, method and boundaries |
+| `.claude/skills/` | The commands `/brief`, `/plan-work`, `/develop`, `/test-job` and `/team-status` |
+| `.claude/company/config.json` | Products, round limit and protected files |
+| `.claude/company/guard.mjs`, `rules.mjs` | The safety guard and its rules |
+| `.claude/company/plan.mjs`, `job.mjs` | Briefs, plans, status, job records and checks |
+| `plans/`, `jobs/` | Briefs and job records, created with the first one |
+| `products/` | Local copies of products, never committed here |
 
-1. You approve the goal and the acceptance criteria.
-2. Max writes the code and tests on a separate branch of the product.
-3. The coordinator runs the tests again itself. After three failed rounds the job comes to you.
-4. You get a summary and decide whether to open a draft pull request.
+After changing anything in `.claude/company/`, run its tests:
 
-Each job is recorded in `jobs/<id>/`: `job.json` (scope, rounds, log) and `1-developer.md` (handoff to the tester). This repository is public, so keep client names and confidential details out of jobs.
+```
+node --test .claude/company/test/company.test.mjs
+```
 
-## Limits
+## Next steps
 
-[`config.json`](.claude/company/config.json) holds the products, their test commands, the round limit and the protected files. The guard lets Max change files only in a product with an approved job, and stops it before it edits a protected file, commits, pushes or deploys. The check after the work applies the same file rules.
-
-The guard catches mistakes. It is not a sandbox: Max can still run code through the tests. Do not give its environment production credentials. Claude Code runs the guard only in a folder you have trusted.
-
-## Grow the company
-
-- **Another product:** add it under `products` in `config.json` with its repository, setup and test commands, and protected files.
-- **Another role:** add an agent file and a skill, read `1-developer.json`, and write the next numbered handoff.
-
-Test the rules with `node --test .claude/company/test/company.test.mjs`.
+1. A first real job for the team
+2. Connecting Blue and Charlie to the job record
+3. Operations
