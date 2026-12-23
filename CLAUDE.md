@@ -1,0 +1,9 @@
+# The agent company
+
+This repository holds the company: its agents, rules and job records. Product code is never kept here; `products/` is a local checkout and is ignored by git.
+
+- Owner: Sujoy, a product owner and not a full-time developer. Explain in plain language.
+- Work on a product goes through `/develop`, so that scope, checks and handoff are recorded. Do not change product code outside a job.
+- Never merge or deploy without the owner's explicit yes.
+- This repository is public: no secrets, client names or confidential details, job records included.
+- After changing anything in `.claude/company/`, run `node --test .claude/company/test/company.test.mjs`. A new rule needs a test.

@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const source = join(dirname(fileURLToPath(import.meta.url)), '..')
+const scope = JSON.stringify({ product: 'demo', title: 'Größe: add “sum”', goal: 'Adds numbers', criteria: ['sum works', 'docs'] })
+const report = JSON.stringify({ summary: 'Adds sum.', criteria: [{ n: 1, how: 'a', evidence: 'test' }, { n: 2, how: 'b', evidence: 'not tested automatically' }] })
+
+const settings = {
+  maxRounds: 3, protected: ['.claude/', '.github/', '.git/', '.env', '.dev.vars', 'LICENSE'],
+  products: {
+    demo: { repo: 'https://example.com/x/Demo', protected: ['wrangler.jsonc'], addOnly: ['migrations/'], tests: ['tests/'], checks: [{ name: 'Tests', command: 'node tests/a.mjs', timeoutSeconds: 20 }] },
+    other: { repo: 'https://example.com/x/Other' },
+  },
+}
+
+// A company checkout with the product either inside it (products/demo) or beside it (Demo).
+function repo(t, where = 'products/demo') {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'company-')))
+  t.after(() => rmSync(top, { recursive: true, force: true }))
+  const home = join(top, 'sg')
+  const dir = join(home, where)
+  const exec = (cwd) => (cmd, args, input) => {
+    const r = spawnSync(cmd, args, { cwd, input, encoding: 'utf8' })
+    return { code: r.status, out: r.stdout + r.stderr }
+  }
+  const putIn = (base) => (p, s) => (mkdirSync(dirname(join(base, p)), { recursive: true }), writeFileSync(join(base, p), s))
+  cpSync(source, join(home, '.claude/company'), { recursive: true, filter: (p) => !p.endsWith('/test') })
+  putIn(home)('.claude/company/config.json', JSON.stringify(settings))
+  const put = putIn(dir)
+  put('tests/a.mjs', "import { readFileSync } from 'node:fs'; process.exit(readFileSync('src.txt', 'utf8').includes('good') ? 0 : 1)")
+  put('src.txt', 'start'); put('migrations/0001.sql', '-- one'); put('wrangler.jsonc', '{}')
+  const run = exec(dir)
+  run('git', ['init', '-qb', 'main']); run('git', ['config', 'user.email', 't@example.com']); run('git', ['config', 'user.name', 'T'])
+  run('git', ['add', '-A']); run('git', ['commit', '-qm', 'start'])
+  const job = (args, input) => exec(home)('node', ['.claude/company/job.mjs', ...args], input)
+  const guard = (tool_name, tool_input, agent_type = 'developer') =>
+    exec(home)('node', ['.claude/company/guard.mjs'], typeof tool_name === 'string' ? JSON.stringify({ tool_name, tool_input, agent_type, cwd: home }) : 'not json').code
+  const open = () => job(['new'], scope).out.match(/^Job (\S+)/)[1]
+  return { home, dir, run, put, job, guard, open }
+}
+
+test('a job goes from scope to handoff on its own branch', (t) => {
+  const r = repo(t), id = r.open()
+  assert.match(id, /^\d{4}-\d\d-\d\d-[a-z0-9-]+$/)
+  assert.equal(r.run('git', ['branch', '--show-current']).out.trim(), `dev/${id}`)
+  r.put('src.txt', 'good'); r.put('new.txt', 'x')
+  assert.equal(r.job(['verify', id]).code, 0)
+  assert.equal(r.job(['handoff', id], report).code, 0)
+  const h = JSON.parse(readFileSync(join(r.home, `jobs/${id}/1-developer.json`)))
+  assert.deepEqual(h.files, [{ status: 'A', path: 'new.txt' }, { status: 'M', path: 'src.txt' }])
+  assert.equal(h.to, 'tester')
+})
+
+test('work already committed still counts', (t) => {
+  const r = repo(t), id = r.open()
+  r.put('src.txt', 'good'); r.run('git', ['add', '-A']); r.run('git', ['commit', '-qm', 'x'])
+  assert.equal(r.job(['verify', id]).code, 0)
+  assert.equal(r.job(['handoff', id], report).code, 0)
+})
+
+test('no handoff without a passing check, or after a later change', (t) => {
+  const r = repo(t), id = r.open()
+  assert.match(r.job(['handoff', id], report).out, /Not verified/)
+  r.put('src.txt', 'good'); r.job(['verify', id]); r.put('src.txt', 'good but later')
+  assert.match(r.job(['handoff', id], report).out, /changed after/)
+})
+
+test('an unanswered criterion stops the handoff', (t) => {
+  const r = repo(t), id = r.open()
+  r.put('src.txt', 'good'); r.job(['verify', id])
+  assert.match(r.job(['handoff', id], '{"summary":"x","criteria":[{"n":1,"how":"a","evidence":"b"}]}').out, /Criterion 2/)
+  assert.ok(!existsSync(join(r.home, `jobs/${id}/1-developer.md`)))
+})
+
+test('three failed rounds go to the owner and stay there', (t) => {
+  const r = repo(t), id = r.open()
+  r.put('src.txt', 'bad')
+  assert.match(r.job(['verify', id]).out, /in_development/)
+  r.job(['verify', id])
+  assert.match(r.job(['verify', id]).out, /needs_owner/)
+  r.put('src.txt', 'good')
+  assert.equal(r.job(['verify', id]).code, 1)
+})
+
+test('protected and add-only files are caught after the fact', (t) => {
+  for (const [path, ok] of [['wrangler.jsonc', false], ['migrations/0001.sql', false], ['migrations/0002.sql', true], ['.github/workflows/x.yml', false]]) {
+    const r = repo(t), id = r.open()
+    r.put('src.txt', 'good'); r.put(path, 'changed')
+    const v = r.job(['verify', id])
+    assert.equal(v.code === 0, ok, path)
+    if (!ok) assert.match(v.out, /needs_owner/)
+  }
+})
+
+test('a changed existing test is flagged for the tester', (t) => {
+  const r = repo(t), id = r.open()
+  r.put('tests/a.mjs', 'process.exit(0)')
+  r.job(['verify', id])
+  assert.match(r.job(['handoff', id], report).out, /FLAG existing test file changed/)
+})
+
+test('a dirty tree or an empty scope opens no job', (t) => {
+  const r = repo(t)
+  assert.equal(r.job(['new'], '{"product":"demo","title":"x","goal":"y","criteria":[]}').code, 1)
+  r.put('src.txt', 'dirty')
+  assert.match(r.job(['new'], scope).out, /uncommitted/)
+})
+
+test('a product checked out beside the company works too', (t) => {
+  const r = repo(t, '../Demo'), id = r.open()
+  r.put('src.txt', 'good')
+  assert.equal(r.job(['verify', id]).code, 0)
+  assert.equal(r.guard('Edit', { file_path: join(r.dir, 'src.txt') }), 0)
+})
+
+test('unknown products and leftover job branches open no job', (t) => {
+  const r = repo(t)
+  assert.match(r.job(['new'], scope.replace('demo', 'nope')).out, /Unknown product/)
+  assert.match(r.job(['new'], scope.replace('demo', 'other')).out, /not checked out/)
+  r.open()
+  assert.match(r.job(['new'], scope).out, /earlier job/)
+})
+
+test('the guard allows only products with an approved job, and only limits the developer', (t) => {
+  const r = repo(t), f = (p) => ({ file_path: join(r.dir, p) })
+  assert.equal(r.guard('Edit', f('src.txt')), 2, 'no job yet')
+  const id = r.open()
+  for (const p of ['src.txt', 'src/deep/new.js', 'migrations/0002.sql']) assert.equal(r.guard('Write', f(p)), 0, p)
+  for (const p of ['wrangler.jsonc', '.env.local', 'migrations/0001.sql', '../../outside.txt', 'x/../.github/a.yml', '../../.claude/company/config.json', `../../jobs/${id}/job.json`])
+    assert.equal(r.guard('Write', f(p)), 2, p)
+  symlinkSync(join(r.home, '.claude'), join(r.dir, 'link'))
+  assert.equal(r.guard('Write', f('link/new.json')), 2)
+  assert.equal(r.guard('Edit', f('wrangler.jsonc'), 'other'), 0)
+  assert.equal(r.guard('Edit', f('wrangler.jsonc'), null), 0)
+  assert.equal(r.guard(null), 2)
+})
+
+test('the guard sorts shell commands', (t) => {
+  const r = repo(t)
+  r.open()
+  for (const c of ['npm test', 'git status', 'git diff HEAD~1', 'git log --oneline', 'npm ci', 'npm test 2>&1 | tail -5', 'cat wrangler.jsonc', 'cat wrangler.jsonc 2>/dev/null', 'npx wrangler deploy --dry-run --env=""', 'rm -rf /tmp/x', 'grep -rn "push" src', 'node -e "1"'])
+    assert.equal(r.guard('Bash', { command: c }), 0, c)
+  for (const c of ['git push', 'git -C . push origin main', 'cd src && git commit -m x', 'npx wrangler deploy', 'npm run deploy:staging', 'npm run db:migrate', 'gh pr merge 1', 'echo x > wrangler.jsonc', 'sed -i s/a/b/ .github/workflows/test.yml', 'rm -rf .', 'rm -rf .claude', 'echo x > /a/b/products/demo/wrangler.jsonc', 'echo x > ../../jobs/2026-01-01-x/job.json', 'node .claude/company/job.mjs verify x', 'git checkout -- src'])
+    assert.equal(r.guard('Bash', { command: c }), 2, c)
+})

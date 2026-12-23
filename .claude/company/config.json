@@ -1,0 +1,16 @@
+{
+  "maxRounds": 3,
+  "protected": [".claude/", ".github/", ".git/", ".env", ".dev.vars", "LICENSE"],
+  "products": {
+    "chartwright": {
+      "repo": "https://github.com/Sujguha/Chartwright",
+      "protectedBranches": ["main", "staging", "pro-launch"],
+      "setup": "npm ci",
+      "checks": [{ "name": "Tests", "command": "npm test", "timeoutSeconds": 600 }],
+      "protected": ["wrangler.jsonc"],
+      "addOnly": ["migrations/"],
+      "tests": ["tests/"],
+      "flag": { "public/privacy.html": "privacy policy text changed", "package.json": "dependencies or version changed" }
+    }
+  }
+}
