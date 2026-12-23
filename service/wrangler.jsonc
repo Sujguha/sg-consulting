@@ -1,0 +1,23 @@
+{
+  // The control room's own service: https://room.sg-consulting.store
+  // Deployed by .github/workflows/deploy-room.yml, started by the owner.
+  "name": "sg-control-room",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["enable_request_signal"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "room.sg-consulting.store", "custom_domain": true }],
+  "observability": { "enabled": true },
+  // Built at deployment, never committed. The service checks the access code before anything is read.
+  "assets": { "directory": "./private", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  "vars": {
+    "PAGE_ORIGIN": "https://sujguha.github.io",
+    "MODEL": "claude-sonnet-5-6",
+    // One brief takes roughly 5 to 20 calls. This caps the cost if something goes wrong.
+    "CALLS_PER_DAY": "200"
+  }
+  // Secrets, set by the deployment: ANTHROPIC_API_KEY, ROOM_CODE
+}

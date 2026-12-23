@@ -1,0 +1,54 @@
+# Puts the control room's own service online. Starts only when the owner presses "Run workflow".
+# Needs these repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, ANTHROPIC_API_KEY, ROOM_CODE.
+# Optional: PRODUCT_TOKEN, read-only access to the contents of Sujguha/Chartwright, so that Dom can read the product.
+name: Deploy the control room service
+on:
+  workflow_dispatch:
+    inputs:
+      product_branch:
+        description: Branch of Chartwright that Dom reads
+        default: pro-launch
+permissions:
+  contents: read
+concurrency: deploy-room
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ROOM_CODE: ${{ secrets.ROOM_CODE }}
+      PRODUCT_TOKEN: ${{ secrets.PRODUCT_TOKEN }}
+      BRANCH: ${{ inputs.product_branch }}
+    steps:
+      - name: Check the secrets
+        run: |
+          ok=1
+          for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ANTHROPIC_API_KEY ROOM_CODE; do
+            [ -n "${!s}" ] || { echo "::error::The secret $s is missing. Add it under Settings > Secrets and variables > Actions."; ok=0; }
+          done
+          [ ${#ROOM_CODE} -ge 16 ] || { echo "::error::ROOM_CODE needs at least 16 characters."; ok=0; }
+          [ $ok = 1 ]
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Fetch the product
+        if: env.PRODUCT_TOKEN != ''
+        uses: actions/checkout@v5
+        with:
+          repository: Sujguha/Chartwright
+          ref: ${{ inputs.product_branch }}
+          token: ${{ secrets.PRODUCT_TOKEN }}
+          path: products/chartwright
+          persist-credentials: false
+      - name: Build what Dom and Sam know
+        run: node .claude/company/page.mjs --service chartwright "$BRANCH"
+      - name: Deploy
+        working-directory: service
+        run: |
+          node -e 'const {ANTHROPIC_API_KEY,ROOM_CODE}=process.env;require("fs").writeFileSync(process.env.RUNNER_TEMP+"/s.json",JSON.stringify({ANTHROPIC_API_KEY,ROOM_CODE}))'
+          npx --yes wrangler@4.177.0 deploy --secrets-file "$RUNNER_TEMP/s.json"
+          rm -f "$RUNNER_TEMP/s.json"

@@ -1,11 +1,12 @@
-// Dom and Sam at work on the page itself. Only where the page may ask Claude (a Claude artifact);
-// on a plain website this file does nothing and the buttons open Claude Code as before.
+// Dom and Sam at work on the page itself. On the public page Claude is reached through the owner's
+// own service (service.js); in a private Claude artifact the page may ask Claude directly.
 // Everything an agent writes is shown as text, never as markup.
 window.Live = (() => {
-  const LIVE = !!window.LIVE
+  const ARTIFACT = !!window.LIVE
+  const LIVE = ARTIFACT || !!window.SERVICE
   const reqs = new Map()
   const running = new Map() // code -> AbortController, only in this window
-  let sample, db, files = {}, meta = {}, rules = {}, changed = () => {}, state = LIVE ? 'connecting' : 'off'
+  let sample, db, files = {}, meta = {}, rules = {}, jobs = () => [], changed = () => {}, state = LIVE ? 'connecting' : 'off', problem
 
   const h = (tag, props, ...kids) => {
     const e = document.createElement(tag)
@@ -26,16 +27,22 @@ window.Live = (() => {
       .finally(() => { const again = saving.get(r.code) === 'again'; saving.delete(r.code); if (again) save(r); else changed() })
   }
 
-  async function init(onChange) {
+  async function init(onChange, readJobs) {
     changed = onChange
+    if (readJobs) jobs = readJobs
+    problem = undefined
     if (!LIVE) return
     const use = (n) => Promise.race([window.claude?.use?.(n) ?? null, new Promise((ok) => setTimeout(ok, 65000, null))])
     try {
-      const got = await Promise.all([use('sample'), use('db'), fetch('product.json').then((r) => r.json()), fetch('agents.json').then((r) => r.json())])
-      ;[sample, db] = got
-      ;({ files, ...meta } = got[2])
-      rules = got[3]
-    } catch { /* shown below */ }
+      if (!ARTIFACT && !Service.hasCode()) { state = (await Service.there()) ? 'locked' : 'unavailable'; return changed() }
+      const [s, d, k] = await Promise.all(ARTIFACT ? [use('sample'), use('db'), fetch('knowledge.json').then((r) => r.json())] : [Service.sample, Service.db, Service.knowledge()])
+      ;({ files, ...meta } = k.product)
+      rules = k.agents
+      ;[sample, db] = [s, d]
+    } catch (e) {
+      if (e?.code === 'locked') { Service.setCode(''); state = 'locked'; return changed() }
+      problem = e?.code
+    }
     if (!sample || !db) { state = 'unavailable'; return changed() }
     db.collection('requests').onSnapshot((snap) => {
       for (const d of snap.docs) {
@@ -48,7 +55,7 @@ window.Live = (() => {
       }
       state = 'ready'
       changed()
-    }, () => { state = 'unavailable'; changed() })
+    }, (e) => { state = 'unavailable'; problem = e?.code; changed() })
   }
 
   // ---- What the agents may do: read the product, ask, propose. Nothing else.
@@ -60,7 +67,7 @@ window.Live = (() => {
 
   function tools(r, turn, tell) {
     const did = (what) => { turn.events.push({ at: now(), what }); tell() }
-    const reading = r.product === 'new' ? [] : [
+    const reading = r.product === 'new' || !Object.keys(files).length ? [] : [
       { name: 'list_files', description: 'Lists the files of the product with their size.', inputSchema: obj({}), execute: () => { did('Looks at the list of files'); return Object.entries(files).map(([p, s]) => `${p} (${s.length} characters)`).join('\n') } },
       { name: 'read_file', description: 'Reads a file of the product. Long files come in parts of 12000 characters; use "from" for the next part.', inputSchema: obj({ path: str, from: { type: 'number' } }, ['path']),
         execute: ({ path, from = 0 }) => { if (!Object.hasOwn(files, path)) throw Error('There is no such file. Use list_files.'); const at = Math.max(0, Math.floor(Number(from) || 0)); did(`Reads ${path}${at ? ', next part' : ''}`); return cut(files[path].slice(at), 12000) } },
@@ -124,7 +131,7 @@ window.Live = (() => {
     const task = r.kind === 'brief'
       ? `${r.product === 'new' ? 'This is an idea for something new. There is no product and no code yet. The first slice should be the smallest thing that shows whether the idea is worth it.' : `Product: ${r.product}. ${meta.note} If the idea clearly does not belong in this product, say that first and ask with ask_owner whether it is a new product.`}\nIf it touches health, money, children or personal data, name the legal and safety points the owner must settle, without giving legal or medical advice.\nWhen the idea is vague, ask first with ask_owner before you propose a brief.\n\nThe owner's idea:\n${r.idea}`
       : r.kind === 'plan' ? `Plan this approved brief${r.product === 'new' ? '. There is no code yet, so base the sizes on the criteria alone and say so' : `. ${meta.note}`}. Use propose_plan for the result.\n\n${JSON.stringify(reqs.get(r.brief).result)}`
-        : `Write the status report. The records of this page are the only source:\n${JSON.stringify(facts())}\nJobs of Max, Tess and Otto are kept in Claude Code and are not visible here; say so in one line. Write the four parts Needs you, Moved, Stuck and Next as short bold labels with a few sentences each.`
+        : `Write the status report. These records are the only source. Briefs and plans:\n${JSON.stringify(facts())}\nJobs of Max, Tess and Otto:\n${JSON.stringify(jobs())}\n${ARTIFACT ? 'Their jobs are kept in Claude Code and are not visible here; say so in one line.' : ''} Write the four parts Needs you, Moved, Stuck and Next as short bold labels with a few sentences each.`
     const list = [{ role: 'user', content: `${rules[r.agent]}\n\n${PAGE}\n\n${task}` }]
     for (const t of r.turns) {
       const extra = t.questions ? `\n[Form shown to the owner: ${JSON.stringify(t.questions)}]` : t.brief ? `\n[Brief shown to the owner: ${JSON.stringify(t.brief)}]` : t.plan ? `\n[Plan shown to the owner: ${JSON.stringify(t.plan)}]` : ''
@@ -134,6 +141,16 @@ window.Live = (() => {
   }
   const facts = () => [...reqs.values()].filter((r) => r.kind !== 'report').map((r) => ({ kind: r.kind, title: r.title, product: r.product, status: r.status, since: r.updatedAt, slices: r.result?.slices?.map((s) => ({ n: s.n, title: s.title, givenToMax: s.sentAt ?? null })), plan: r.kind === 'brief' ? !!r.plan : undefined }))
 
+  const WHY = {
+    rate_limited: ARTIFACT ? 'Your Claude plan has reached a limit for now. Try again later.' : 'Claude is getting too many requests from your account. Wait a minute, then try again.',
+    not_granted: 'The page may not ask Claude yet. Press Try again and allow it.',
+    daily_limit: 'The limit for today is reached. It protects you from surprise costs. It starts again tomorrow (UTC).',
+    credit: 'Your Anthropic account has no credit left. Top it up in the Claude Console, then try again.',
+    key: 'Anthropic does not accept the key of this service. Check the secret ANTHROPIC_API_KEY and deploy again.',
+    overloaded: 'Claude is overloaded right now. Try again in a few minutes.',
+    locked: 'The access code is no longer valid. Reload the page and enter it again.',
+    refused: 'Claude declined to answer this. Try to word it differently.',
+  }
   async function run(r) {
     const input = messages(r)
     const turn = { by: 'agent', at: now(), text: '', events: [] }
@@ -153,7 +170,7 @@ window.Live = (() => {
       failed = true
       if (typeof e?.text === 'string') turn.text = e.text
       if (/^Thinking/.test(turn.text)) turn.text = ''
-      turn.note = stop.signal.aborted ? 'You stopped this.' : e?.code === 'rate_limited' ? 'Your Claude plan has reached a limit for now. Try again later.' : e?.code === 'not_granted' ? 'The page may not ask Claude yet. Press Try again and allow it.' : 'Something went wrong while asking Claude. Try again.'
+      turn.note = stop.signal.aborted ? 'You stopped this.' : WHY[e?.code] ?? 'Something went wrong while asking Claude. Try again.'
     }
     running.delete(r.code)
     r.status = r.kind === 'report' && !failed ? 'done' : 'you'
@@ -296,5 +313,5 @@ window.Live = (() => {
     return true
   }
 
-  return { on: LIVE, init, data, start, draw, forMax, sentToMax, state: () => state, has: (c) => reqs.has(c), about: () => meta }
+  return { on: LIVE, artifact: ARTIFACT, problem: () => problem, init, data, start, draw, forMax, sentToMax, state: () => state, has: (c) => reqs.has(c), about: () => meta }
 })()
