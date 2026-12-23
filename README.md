@@ -13,9 +13,15 @@ The company lives in this repository. Each product keeps its own repository and 
 | [Sam](.claude/agents/sam.md) | Project manager | Plans order, dependencies and risks, and reports what needs you | Ready for a first plan |
 | [Max](.claude/agents/max.md) | Developer | Writes code and tests for one approved job at a time | Ready for a first job |
 | [Blue](https://blue.sg-consulting.store/) | Release manager | Checks release readiness and recommends go or no-go | Separate app, not connected yet |
-| Charlie | Scrum master | Runs the board, ceremonies and dependencies | Separate app, not connected yet |
+| [Charlie](.claude/agents/charlie.md) | Scrum master, Agile coach and release train engineer | Facilitates ceremonies and tracks release dependencies | Reads company records |
 | [Tess](.claude/agents/tess.md) | Tester | Tests Max's work against the approved criteria and reports defects | Ready for a first job |
 | [Otto](.claude/agents/otto.md) | Operations | Prepares deployment and rollback, checks that products are up, works through incidents | Ready for a first deployment plan |
+
+## Control room
+
+The [control room](https://sujguha.github.io/sg-consulting/) shows every job and who has it, and has a button for each command. A button opens Claude Code with the command filled in; you check it and send it. It is a plain web page in [`docs/`](docs/) that reads the `records` branch and stores nothing.
+
+To switch it on once: Settings > Pages > Deploy from a branch > `main` and `/docs` > Save.
 
 ## How a job runs
 
@@ -41,14 +47,14 @@ flowchart TD
 
 Max's own word does not count as proof. The coordinator, the Claude Code session you are talking to, runs the tests again itself. If the code changes after that check, the handoff is refused until the check has run again. Tess then tests on her own terms: she plans her tests from the criteria before she reads Max's notes. She calls a criterion passed only if she saw it work; anything else is listed as not tested, for you to try.
 
-You are asked before any branch is pushed or pull request opened.
+Nothing reaches the product's repository until you decide to release. Only then is a pull request opened.
 
 ## Get started
 
 You need Claude Code, Git, Node.js 22 or later, and access to the product's repository.
 
 1. Open this repository in Claude Code and trust the folder when asked. The safety guard only runs in a trusted folder.
-2. On the web, add the product's repository to the same session. On your own computer, the first job downloads it into `products/`.
+2. Open only this repository, also on the web. The first job downloads the product into `products/`. With a second repository in the session, Claude Code ignores the safety guard.
 3. For a bigger idea, start with Dom. For something small and clear, go straight to Max:
 
 ```
@@ -84,9 +90,19 @@ If she finds defects, `/develop` with the same job id sends it back to Max.
 
 Tell him when you have released a job. A slice that depends on it can start only then.
 
+7. Run a ceremony with Charlie. Omit the product key to include the whole company.
+
+```
+/charlie standup
+/charlie retro chartwright
+/charlie train
+```
+
+Charlie reads jobs, planned dependencies and open incidents. The report proposes actions and leaves records unchanged. Run `node .claude/company/plan.mjs board` to inspect the underlying data. The private Charlie app and Jira connection run separately.
+
 ## What the agents may and may not do
 
-**Dom**, **Sam** and **Otto** have no tools to change files or run commands. They read, recommend and report; the coordinator records what you approved. Nobody in the company deploys on their own, Otto included.
+**Dom**, **Sam**, **Charlie** and **Otto** have no tools to change files or run commands. They read, recommend and report; the coordinator records what you approved. Nobody in the company deploys on their own, Otto included.
 
 **Max**
 
@@ -107,16 +123,17 @@ The guard catches mistakes. It is not a sandbox, because both agents can still r
 
 An approved brief and its plan are kept in `plans/<id>/`. A job started from it takes its scope from there word for word.
 
-Every job gets a folder, `jobs/<id>/`:
+Records are kept on their own branch, `records`, and shared automatically after every step. That is how an agent in a new session continues a job, and how the control room knows where it stands. Every job gets a folder, `jobs/<id>/`:
 
 - `job.json`: the approved scope, each check and test run, and a log
+- `change.patch`: the work itself, until it is released
 - `1-developer.md` and `1-developer.json`: Max's handoff to Tess, for people and for agents
 - `2-tester.md` and `2-tester.json`: Tess's verdict, results and defects
 - `3-operations.md` and `3-operations.json`: Otto's deployment steps and the way back
 
-Incidents are kept in `incidents/<id>/`. Do not push an open security problem to a public repository.
+Incidents are kept in `incidents/<id>/`. Never record an open security problem in a public repository.
 
-This repository is public. Keep client names, personal data and confidential details out of jobs.
+This repository is public, and so are the records. Keep client names, personal data and confidential details out of jobs.
 
 ## How new agents join
 
@@ -129,6 +146,7 @@ Each agent is built on its own branch, named `agent/<name>`:
 | `agent/tess` | Tess, the tester |
 | `agent/dom` | Dom, the product manager |
 | `agent/sam` | Sam, the project manager |
+| `agent/charlie` | Charlie, the Scrum master |
 | `agent/otto` | Otto, operations |
 | `agent/<name>` | The next agent, started from the latest `main` |
 
@@ -147,11 +165,12 @@ To add one, copy the `chartwright` block in [`.claude/company/config.json`](.cla
 | Path | Contents |
 |---|---|
 | `.claude/agents/` | One file per agent: role, method and boundaries |
-| `.claude/skills/` | The commands `/brief`, `/plan-work`, `/develop`, `/test-job`, `/deploy-plan`, `/check-live` and `/team-status` |
+| `.claude/skills/` | The commands `/brief`, `/plan-work`, `/develop`, `/test-job`, `/deploy-plan`, `/check-live`, `/team-status` and `/charlie` |
 | `.claude/company/config.json` | Products, round limit and protected files |
 | `.claude/company/guard.mjs`, `rules.mjs` | The safety guard and its rules |
 | `.claude/company/plan.mjs`, `job.mjs`, `ops.mjs` | Briefs, plans, status, job records, checks and operations |
-| `plans/`, `jobs/`, `incidents/` | Briefs, job records and incidents, created with the first one |
+| `records/` | The `records` branch: briefs, jobs and incidents |
+| `docs/` | The control room |
 | `products/` | Local copies of products, never committed here |
 
 After changing anything in `.claude/company/`, run its tests:
@@ -163,4 +182,4 @@ node --test .claude/company/test/company.test.mjs
 ## Next steps
 
 1. A first real job for the team
-2. Connecting Blue and Charlie to the job record
+2. Connecting Blue to the job record

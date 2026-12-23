@@ -12,8 +12,9 @@ You are the coordinator. Tess, the `tess` agent, does the testing. You do not te
 
 ## 1. Start
 
-Without a job id, list the jobs in `jobs/` with status `ready_for_test` and ask which one.
-Run `JOB setup <product>` if the product is not checked out, and switch it to the job's branch. Then run `JOB test <id>`. It refuses if the code differs from what the developer handed over.
+Without a job id, list the jobs in `records/jobs/` with status `ready_for_test` and ask which one.
+Run `JOB setup <product>` and `JOB resume <id>`, which restore the developer's work here. If it prints `GUARD NOT ACTIVE`, stop before any agent works. Tell the owner that Claude Code did not load the safety guard, usually because the session has more than one repository or the folder is not trusted, and that a new session with only `sg-consulting` fixes it. Go on only if the owner accepts working without the guard.
+Then run `JOB test <id>`; skip it if the job is already `in_test`. It refuses if the code differs from what the developer handed over.
 
 ## 2. Test
 
@@ -40,11 +41,11 @@ If it refuses, tell Tess what it printed and let her correct the work or the rep
 
 ## 4. Report to the owner
 
-Commit the added tests in the product and `jobs/<id>/` here, both with the job id in the message.
-Then tell the owner in plain language: the verdict, the defects by severity, what was not tested, and what to try by hand.
+The command has shared the record and the added tests; do not commit or push the product.
+Tell the owner in plain language: the verdict, the defects by severity, what was not tested, and what to try by hand.
 
 - **failed**: ask whether to send it back with `/develop <id>`.
 - **passed_with_gaps**: ask the owner to try the untested criteria. Do not call the job tested before that.
 - **needs_owner**: it has failed too often. Say what keeps failing and suggest a way forward.
 
-Ask before pushing. For a passed job, name the next step: `/deploy-plan <id>`. Never merge or deploy: the release decision is the owner's.
+For a passed job, name the next step: `/deploy-plan <id>`. Never merge or deploy: the release decision is the owner's.

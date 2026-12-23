@@ -1,17 +1,21 @@
 // The shared job record. Every role reads it, and each adds its own handoff.
-// Records live here in jobs/; the code stays in the product's own repository.
-//   node .claude/company/job.mjs setup PRODUCT | new < scope.json | verify ID | handoff ID < report.json
+// Records live in records/jobs/ and are shared through the branch "records"; the code stays in the
+// product's own repository. Work in progress travels as change.patch until it is released.
+//   node .claude/company/job.mjs setup PRODUCT | resume ID | new < scope.json | verify ID | handoff ID < report.json
 //                                 | test ID | result ID < report.json
 //                                 | close ID released|cancelled | show ID
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bullets, checkId, input, list, newId, now, stop, text } from './io.mjs'
 import { jobFor, loadBrief, sliceOf, waitingFor } from './plan.mjs'
 import { company, config, jobs, product } from './products.mjs'
+import { open, publish } from './records.mjs'
 import { pathProblem, under } from './rules.mjs'
 
+const guardMark = join(tmpdir(), `company-guard-${createHash('sha256').update(company).digest('hex').slice(0, 12)}`)
 let p // the product this command works on
 let root // its checkout
 function use(name) {
@@ -30,6 +34,13 @@ const load = (id) => {
   const job = JSON.parse(readFileSync(file, 'utf8'))
   use(job.product)
   return job
+}
+/** Keeps the work itself with the record, so that another session can continue it. */
+function keep(job, tree) {
+  const r = spawnSync('git', ['diff', '--binary', '--no-renames', job.base, tree], { cwd: root, maxBuffer: 1 << 28 })
+  if (r.status !== 0) stop('The change could not be saved.')
+  writeFileSync(join(folder(job.id), 'change.patch'), r.stdout)
+  job.fingerprint = tree
 }
 const save = (job) => writeFileSync(join(folder(job.id), 'job.json'), JSON.stringify(job, null, 2) + '\n')
 
@@ -68,6 +79,12 @@ const onBranch = (job) => {
 }
 
 const commands = {
+  // Runs as a session hook. Hooks and guard are switched on and off together, so this mark shows both.
+  'guard-on'() {
+    writeFileSync(guardMark, now())
+    process.exit(0)
+  },
+
   setup(name) {
     p = product(name) ?? stop(`Unknown product "${name}". Known: ${Object.keys(config.products).join(', ')}.`)
     const run = (command, args, options) => {
@@ -80,6 +97,32 @@ const commands = {
     }
     if (p.setup) run(p.setup, [], { cwd: p.root, shell: true })
     console.log(`Ready: ${name} at ${p.root}`)
+    if (!existsSync(guardMark)) console.log('GUARD NOT ACTIVE in this session')
+  },
+
+  // Puts the product into the state this job was left in, in whichever session.
+  resume(id) {
+    const job = load(id)
+    const at = () => snapshot(job.base).fingerprint
+    const here = git(['branch', '--show-current']) === job.branch
+    if (here && (!job.fingerprint || at() === job.fingerprint)) return console.log(`Ready: ${id} (${job.status}) at ${root}`)
+    // An earlier state of this job is safe to replace: it is in the record.
+    const recorded = [...job.rounds, ...(job.tests ?? [])].map((x) => x.fingerprint)
+    const local = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/heads/${job.branch}`], { cwd: root }).status === 0
+    const refuse = () => stop(`${p.name} has work here that is not in the record. Nothing was touched.`)
+    if (here ? !recorded.includes(at()) : git(['status', '--porcelain'])) refuse()
+    if (!here && local) {
+      git(['switch', '-q', job.branch])
+      if (!recorded.includes(at()) && git(['rev-parse', 'HEAD']) !== job.base) refuse()
+    }
+    if (spawnSync('git', ['cat-file', '-e', `${job.base}^{commit}`], { cwd: root }).status !== 0) git(['fetch', '-q', 'origin'])
+    git(['add', '-A'])
+    git(['reset', '-q', '--hard'])
+    git(['switch', '-q', '-C', job.branch, job.base])
+    const patch = join(folder(id), 'change.patch')
+    if (existsSync(patch) && readFileSync(patch).length) git(['apply', '--index', '--whitespace=nowarn', patch])
+    if (job.fingerprint && at() !== job.fingerprint) stop('The restored work does not match the record.')
+    console.log(`Ready: ${id} (${job.status}) at ${root}\nBranch ${job.branch}\nFile records/jobs/${id}/job.json`)
   },
 
   new() {
@@ -114,7 +157,7 @@ const commands = {
       status: 'in_development', branch, base, createdAt: now(), rounds: [],
       log: [{ at: now(), by: 'owner', event: 'scope approved' }],
     })
-    console.log(`Job ${id}\nProduct ${p.name} at ${root}\nBranch ${branch}\nFile jobs/${id}/job.json`)
+    console.log(`Job ${id}\nProduct ${p.name} at ${root}\nBranch ${branch}\nFile records/jobs/${id}/job.json`)
   },
 
   verify(id) {
@@ -136,6 +179,7 @@ const commands = {
     const round = job.rounds.length - (job.roundsBefore ?? 0) // rounds since the tester last sent it back
     const protectedHit = before.files.some((f) => pathProblem(f.path, f.status, p))
     job.status = ok ? 'verified' : protectedHit || round >= config.maxRounds ? 'needs_owner' : 'in_development'
+    keep(job, after.fingerprint)
     job.log.push({ at: now(), by: 'check', event: `round ${round}: ${ok ? 'passed' : 'failed'}` })
     save(job)
     for (const problem of problems) console.log(`PROBLEM ${problem}`)
@@ -210,7 +254,7 @@ ${files.map((f) => `- ${{ A: 'added', M: 'changed', D: 'deleted' }[f.status] ?? 
     job.status = 'ready_for_test'
     job.log.push({ at: now(), by: 'developer', event: 'handed to tester' })
     save(job)
-    console.log(`Handoff jobs/${id}/1-developer.md\nStatus ready_for_test`)
+    console.log(`Handoff records/jobs/${id}/1-developer.md\nStatus ready_for_test`)
     for (const f of flags) console.log(`FLAG ${f}`)
   },
 
@@ -295,9 +339,10 @@ ${bullets(tryByHand)}
 
 ${bullets(notCovered)}
 `)
+    keep(job, before.fingerprint)
     job.log.push({ at: now(), by: 'tester', event: `test run ${cycle}: ${verdict}` })
     save(job)
-    console.log(`Verdict ${verdict}\nHandoff jobs/${id}/2-tester.md\nStatus ${job.status}`)
+    console.log(`Verdict ${verdict}\nHandoff records/jobs/${id}/2-tester.md\nStatus ${job.status}`)
     for (const f of flags) console.log(`FLAG ${f}`)
   },
 
@@ -322,5 +367,7 @@ ${bullets(notCovered)}
 }
 
 const [command, ...args] = process.argv.slice(2)
-if (!Object.hasOwn(commands, command ?? '')) stop('Use: setup PRODUCT | new | verify ID | handoff ID | test ID | result ID | close ID released or cancelled | show ID')
+if (!Object.hasOwn(commands, command ?? '')) stop('Use: setup PRODUCT | resume ID | resume ID | new | verify ID | handoff ID | test ID | result ID | close ID released or cancelled | show ID')
+open()
 commands[command](...args)
+publish(`${command} ${args[0] ?? ''}`.trim())

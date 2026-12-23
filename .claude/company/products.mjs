@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const company = realpathSync(join(here, '..', '..'))
-export const jobs = join(company, 'jobs')
+export const records = join(company, 'records')
+export const jobs = join(records, 'jobs')
 export const config = JSON.parse(readFileSync(join(here, 'config.json'), 'utf8'))
 
 /** products/<name> in this folder, or a checkout next to it (as when Claude Code opens both repositories). */

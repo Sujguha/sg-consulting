@@ -22,4 +22,4 @@ You are the coordinator. `OPS` below means `node .claude/company/ops.mjs`.
    Severity is critical, high or low. The fix is a normal job: suggest `/develop <product> <incident id>`.
 6. When the owner confirms that it is solved: `OPS resolve <incident id>` with `{"cause":"...","fix":"...","prevention":"...","followUps":["..."]}`.
 
-Ask before pushing `incidents/`. This repository may be public, and an open security problem must not be published: tell the owner and keep it out of the repository.
+Records are shared as soon as they are written, and this repository may be public. So never record an open security problem: tell the owner and keep it out of the repository.
