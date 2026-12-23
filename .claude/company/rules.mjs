@@ -25,7 +25,7 @@ const COMMANDS = [
   [/\brm\s+-\w*[rf]\w*\s+(\/(?!tmp\/\w)|~|\.\s*$|\.\/?\s|\.\.)/, 'this would delete far more than the job needs'],
   [/job\.mjs/, 'only the coordinator updates the job record'],
 ]
-const JOB_RECORD = /(^|\/)(jobs|plans)\/\d{4}-\d\d-\d\d-/
+const JOB_RECORD = /(^|\/)(jobs|plans|incidents)\/\d{4}-\d\d-\d\d-/
 const WRITES = /(>|\btee\b|\bsed\b.*\s-\w*i|\b(rm|mv|cp|touch|chmod|ln|truncate|install)\b)/
 
 /** Why a shell command is not allowed, or null. Catches mistakes; it is not a sandbox. */
