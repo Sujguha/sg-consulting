@@ -56,8 +56,12 @@ const Crew = (() => {
     return t.content.firstChild
   }
 
+  // Who has a portrait in faces/<id>.jpg. All of them are AI-generated people; never use a photo of a real person.
+  const PORTRAITS = []
+
   return {
     LOOK,
+    portrait: (id) => PORTRAITS.includes(id),
     bot: (id, mood = 'awake') => wrap('8 0 152 170', inner(id, mood)),
     head: (id, mood = 'awake') => wrap('14 4 132 112', inner(id, mood)),
     // Charlie at the door, waving, with the night sky of the control room behind him.

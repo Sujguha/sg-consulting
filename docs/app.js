@@ -169,6 +169,13 @@
     blue: 'I recommend go or no-go for releases. I have my own app and do not see these jobs yet.',
   }
   const dialog = $('chat')
+  // A person when you talk to someone; the robot stays the fallback.
+  const person = (id) => {
+    if (!Crew.portrait(id)) return bot(id, 'happy')
+    const img = h('img', { src: `faces/${id}.jpg`, alt: `AI-generated portrait of ${Crew.LOOK[id].name}`, width: 640, height: 640 })
+    img.addEventListener('error', () => img.replaceWith(bot(id, 'happy')))
+    return img
+  }
   function chat(id) {
     const look = Crew.LOOK[id]
     const jobs = data.jobs.filter(isOpen).filter((j) => WHO[stand(j).at] === id)
@@ -190,7 +197,7 @@
       tess: () => [],
     }[id]()
     $('chat-body').replaceChildren(
-      h('div', { class: 'chat-top', style: `--c:${look.c}` }, bot(id, 'happy'), h('div', null, h('h2', { id: 'chat-h' }, look.name), h('p', null, look.role))),
+      h('div', { class: 'chat-top', style: `--c:${look.c}` }, person(id), h('div', null, h('h2', { id: 'chat-h' }, look.name), h('p', null, look.role), Crew.portrait(id) && h('p', { class: 'ai' }, 'AI agent, AI-generated portrait'))),
       h('div', { class: 'chat-in' }, h('p', null, SAY[id]),
         jobs.map((j) => { const s = stand(j); return h('div', { class: 'row' }, go(`${s.go[0]}: ${j.title}`, s.go[1])) }),
         id === 'tess' && !jobs.length && h('p', { class: 'empty' }, 'There is nothing to test yet. I get a job when Max hands one over.'),
