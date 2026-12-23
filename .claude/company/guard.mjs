@@ -1,10 +1,10 @@
-// PreToolUse hook. Lets the Developer agent change files only in a product with an approved
+// PreToolUse hook. Lets Max, the Developer agent, change files only in a product with an approved
 // job, and stops protected files and commands that belong to another role. Every other session and agent passes through untouched.
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 
 const refuse = (why) => {
-  console.error(`Blocked for the developer: ${why}. If the job needs this, stop and report it as BLOCKED.`)
+  console.error(`Blocked for Max: ${why}. If the job needs this, stop and report it as BLOCKED.`)
   process.exit(2)
 }
 
@@ -21,7 +21,7 @@ function real(path) {
 let developer = true // until we know who is asking, fail closed
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'))
-  developer = event.agent_type === 'developer'
+  developer = event.agent_type === 'max'
   if (developer) {
     const { pathProblem, commandProblem } = await import('./rules.mjs')
     const { company, config, openProducts } = await import('./products.mjs')

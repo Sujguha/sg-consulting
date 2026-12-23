@@ -162,7 +162,7 @@ const commands = {
     writeFileSync(join(folder(id), '1-developer.json'), JSON.stringify(h, null, 2) + '\n')
     writeFileSync(join(folder(id), '1-developer.md'), `# ${job.title}
 
-Developer to tester. Product ${p.name}, job \`${id}\`, branch \`${job.branch}\`.
+Max (developer) to tester. Product ${p.name}, job \`${id}\`, branch \`${job.branch}\`.
 
 ${h.summary}
 

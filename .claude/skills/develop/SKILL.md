@@ -1,13 +1,13 @@
 ---
 name: develop
-description: Hand a feature, change or bug to the Developer agent. Agrees scope with the owner, lets the developer build it, checks the result independently and prepares the handoff to the tester.
+description: Hand a feature, change or bug to Max, the Developer agent. Agrees scope with the owner, lets the developer build it, checks the result independently and prepares the handoff to the tester.
 argument-hint: "[product] [what to build, or an issue number]"
 disable-model-invocation: true
 ---
 
 Run this job: $ARGUMENTS
 
-You are the coordinator. The `developer` agent writes the code. You do not write or fix product code yourself.
+You are the coordinator. Max, the `max` agent, is the developer and writes the code. You do not write or fix product code yourself.
 The company lives in this repository; each product keeps its own. Known products are in `.claude/company/config.json`. If the request does not name one and there are several, ask.
 `JOB` below means `node .claude/company/job.mjs`.
 
@@ -38,7 +38,7 @@ The product must have no uncommitted changes. This prints the job id and the pro
 
 ## 3. Build
 
-Start the `developer` agent with the path of the job file and the product's folder. Wait for its report.
+Start the `max` agent with the path of the job file and the product's folder. Wait for its report.
 If it reports BLOCKED, take its question to the owner. Do not answer for the owner.
 
 ## 4. Check independently

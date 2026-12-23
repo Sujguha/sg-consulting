@@ -38,7 +38,7 @@ function repo(t, where = 'products/demo') {
   run('git', ['init', '-qb', 'main']); run('git', ['config', 'user.email', 't@example.com']); run('git', ['config', 'user.name', 'T'])
   run('git', ['add', '-A']); run('git', ['commit', '-qm', 'start'])
   const job = (args, input) => exec(home)('node', ['.claude/company/job.mjs', ...args], input)
-  const guard = (tool_name, tool_input, agent_type = 'developer') =>
+  const guard = (tool_name, tool_input, agent_type = 'max') =>
     exec(home)('node', ['.claude/company/guard.mjs'], typeof tool_name === 'string' ? JSON.stringify({ tool_name, tool_input, agent_type, cwd: home }) : 'not json').code
   const open = () => job(['new'], scope).out.match(/^Job (\S+)/)[1]
   return { home, dir, run, put, job, guard, open }
