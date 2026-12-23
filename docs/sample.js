@@ -1,0 +1,13 @@
+// Made-up jobs for "Show a sample day".
+{
+  const ago = (h) => new Date(Date.now() - h * 3600000).toISOString()
+  const log = (...x) => x.map(([h, by, event]) => ({ at: ago(h), by, event }))
+  window.SAMPLE = { version: 1, maxRounds: 3, products: ['chartwright'], incidents: [],
+    briefs: [{ id: '2026-12-21-share-dashboards', title: 'Share a dashboard outside the app', product: 'chartwright', problem: 'People take screenshots because they cannot send a dashboard to someone without the app.', approvedAt: ago(50), planned: true, needsOwner: [],
+      slices: [{ n: 1, title: 'Download as PDF', goal: '', size: 'M', dependsOn: [] }, { n: 2, title: 'Choose which charts go in', goal: '', size: 'S', dependsOn: [1] }, { n: 3, title: 'Print layout', goal: '', size: 'S', dependsOn: [] }] }],
+    jobs: [
+      { id: '2026-12-22-download-as-pdf', title: 'Download as PDF', goal: 'People can save the open dashboard as a PDF.', product: 'chartwright', status: 'ready_for_release', plan: { brief: '2026-12-21-share-dashboards', slice: 1 }, source: 'brief', criteria: ['A button saves the open dashboard as a PDF', 'The PDF shows every visible chart', 'An empty dashboard gives a clear message'], rounds: 2, round: 2, tests: [{ at: ago(5), verdict: 'passed_with_gaps', defects: [{ title: 'File name has no date', severity: 'minor' }] }], log: log([26, 'owner', 'scope approved'], [22, 'check', 'round 1: failed'], [21, 'check', 'round 2: passed'], [20, 'developer', 'handed to tester'], [5, 'tester', 'test run 1: passed_with_gaps'], [3, 'operations', 'deployment prepared']), notes: ['1-developer.md', '2-tester.md', '3-operations.md'] },
+      { id: '2026-12-23-empty-file-message', title: 'Clear message for empty files', goal: 'People who upload an empty file learn what is wrong.', product: 'chartwright', status: 'ready_for_test', plan: null, source: 'owner', criteria: ['An empty CSV shows a message that names the file'], rounds: 1, round: 1, tests: [], log: log([2, 'owner', 'scope approved'], [0.7, 'check', 'round 1: passed'], [0.6, 'developer', 'handed to tester']), notes: ['1-developer.md'] },
+      { id: '2026-12-23-semicolon-dates', title: 'German dates in CSV files', goal: 'Dates like 23.12.2026 are read as dates.', product: 'chartwright', status: 'in_development', plan: null, source: 'issue #12', criteria: ['23.12.2026 is read as a date', 'Existing imports do not change'], rounds: 2, round: 0, tests: [{ at: ago(1), verdict: 'failed', defects: [{ title: 'Two-digit years become 1926', severity: 'major' }] }], log: log([30, 'owner', 'scope approved'], [6, 'developer', 'handed to tester'], [1, 'tester', 'test run 1: failed']), notes: ['1-developer.md', '2-tester.md'] },
+    ] }
+}

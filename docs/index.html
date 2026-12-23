@@ -3,51 +3,67 @@
 <head>
 <meta charset="utf-8">
 <title>Control room</title>
-<meta name="claude:search" content="Control room for a team of AI agents that build software. Start an agent with a button, see which jobs wait for the owner and follow each job from idea to release on a relay track. White and deep green, works on a phone. Also: agent dashboard, job tracker.">
+<meta name="claude:search" content="An illustrated control room where a crew of robots builds software. Each robot has a station, jobs travel along a belt between them, and tapping a robot gives it work. Violet and lavender, playful, works on a phone. Also: agent dashboard, robot office, job tracker.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap">
-    <h1>Control room</h1>
-    <p id="state" role="status">Loading the records</p>
-    <button id="refresh" type="button">Refresh</button>
-  </div>
-</header>
-<main class="wrap">
-  <p id="notice" class="notice" hidden></p>
-  <section id="you" aria-labelledby="you-h"><h2 id="you-h">Needs you</h2><div id="you-list"></div></section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="shell" x2=".35" y2="1"><stop stop-color="#fff"/><stop offset=".65" stop-color="#fafaff"/><stop offset="1" stop-color="#d5d2fb"/></linearGradient>
+  <linearGradient id="visor" x2=".2" y2="1"><stop stop-color="#33325f"/><stop offset="1" stop-color="#191835"/></linearGradient>
+</defs></svg>
 
-  <section class="start" aria-labelledby="start-h">
-    <h2 id="start-h">Start something</h2>
-    <form id="form">
-      <label for="idea">What do you want?</label>
-      <textarea id="idea" rows="3" maxlength="3000" placeholder="People want to share a dashboard as a PDF"></textarea>
-      <label for="product" id="product-l">Product</label>
-      <select id="product"></select>
-      <div class="ways" id="ways"></div>
-      <p class="hint">Opens Claude Code with the command filled in. Check it, then send it.</p>
-    </form>
+<header class="top"><div class="wrap">
+  <b>Control room</b><p id="state" role="status">Loading the records</p><button id="refresh" type="button" class="quiet">Refresh</button>
+</div></header>
+
+<main>
+  <section class="hero wrap" aria-labelledby="hello">
+    <div class="talk">
+      <h1 id="hello">Hello!</h1>
+      <p id="briefing"></p>
+      <form id="form">
+        <label for="idea">What should the crew do?</label>
+        <textarea id="idea" rows="2" maxlength="3000" placeholder="People want to share a dashboard as a PDF"></textarea>
+        <label for="product" id="product-l">Product</label>
+        <select id="product"></select>
+        <div class="ways" id="ways"></div>
+        <p class="hint">Opens Claude Code with the command filled in. Check it, then send it.</p>
+      </form>
+    </div>
+    <button type="button" class="host" id="host" aria-label="Talk to Charlie, scrum master"></button>
   </section>
 
-  <section aria-labelledby="jobs-h"><h2 id="jobs-h">Jobs</h2><div id="jobs"></div></section>
-  <section aria-labelledby="briefs-h" id="briefs-s"><h2 id="briefs-h">Briefs</h2><div id="briefs"></div></section>
-  <section aria-labelledby="done-h" id="done-s"><h2 id="done-h">Finished</h2><div id="done"></div></section>
+  <section class="room" aria-labelledby="room-h">
+    <div class="wrap">
+      <div class="room-top"><h2 id="room-h">The crew at work</h2><p>Tap a robot to talk to it, or a job to open it.</p></div>
+      <ol class="line" id="line"></ol>
+      <p class="aside"><button type="button" id="blue"></button>He runs his own app and is not on the belt yet.</p>
+    </div>
+  </section>
 
-  <section aria-labelledby="team-h"><h2 id="team-h">The team</h2><ul id="team"></ul></section>
-
-  <details class="settings" id="settings">
-    <summary>Private repository</summary>
-    <p>If the repository is private, this page needs a key to read it. On GitHub, create a fine-grained token for <strong id="repo-n"></strong> only, with read-only access to Contents. It is kept in this browser and sent only to GitHub.</p>
-    <label for="key">GitHub token</label>
-    <input id="key" type="password" autocomplete="off" spellcheck="false">
-    <div class="row"><button type="button" id="key-save">Save token</button><button type="button" id="key-clear" class="quiet">Remove token</button></div>
-  </details>
+  <div class="wrap lists">
+    <p id="notice" class="notice" hidden></p>
+    <section aria-labelledby="jobs-h" id="jobs-s"><h2 id="jobs-h">Jobs</h2><div id="jobs" class="cards"></div></section>
+    <section aria-labelledby="briefs-h" id="briefs-s"><h2 id="briefs-h">Briefs</h2><div id="briefs" class="cards"></div></section>
+    <section aria-labelledby="done-h" id="done-s"><h2 id="done-h">Finished</h2><div id="done"></div></section>
+    <p><button type="button" class="quiet" id="sample">Show a sample day</button></p>
+    <details id="settings">
+      <summary>Private repository</summary>
+      <p>If the repository is private, this page needs a key to read it. On GitHub, create a fine-grained token for <strong id="repo-n"></strong> only, with read-only access to Contents. It is kept in this browser and sent only to GitHub.</p>
+      <label for="key">GitHub token</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false">
+      <div class="row"><button type="button" id="key-save">Save token</button><button type="button" id="key-clear" class="quiet">Remove token</button></div>
+    </details>
+  </div>
 </main>
+
+<dialog id="chat" aria-labelledby="chat-h"><div id="chat-body"></div></dialog>
 <p id="toast" role="status" aria-live="polite"></p>
+<script src="crew.js"></script>
+<script src="sample.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
