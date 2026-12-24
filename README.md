@@ -104,7 +104,7 @@ Tell him when you have released a job. A slice that depends on it can start only
 /charlie train
 ```
 
-Charlie reads jobs, planned dependencies and open incidents. The report proposes actions and leaves records unchanged. Run `node .claude/company/plan.mjs board` to inspect the underlying data. The private Charlie app and Jira connection run separately.
+Charlie reads jobs, planned dependencies and open incidents. The report proposes actions and leaves records unchanged. Run `node .claude/company/plan.mjs board` to inspect the underlying data. The coordinator publishes ceremony status and timestamps to the shared records feed. The private Charlie dashboard reads this feed under SG Consulting. Report content stays in the session and Jira access remains separate.
 
 ## What the agents may and may not do
 

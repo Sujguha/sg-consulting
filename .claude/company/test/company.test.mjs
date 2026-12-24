@@ -450,3 +450,14 @@ test('the private page is never built inside this public repository', () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('../page.mjs', import.meta.url)), fileURLToPath(new URL('../../../docs/x', import.meta.url)), 'chartwright'], { encoding: 'utf8' })
   assert.equal(r.status, 2)
 })
+
+test('Charlie publishes ceremony progress without private session or report content', (t) => {
+  const r = repo(t)
+  const progress = () => JSON.parse(readFileSync(join(r.home, 'records/index.json'))).activity[0]
+  assert.equal(r.progress(['start','ceremony','all','abc123'], '{"mode":"bad"}').code, 1)
+  assert.equal(r.progress(['start','ceremony','all','abc123'], '{"mode":"train","title":"secret"}').code, 0)
+  assert.deepEqual([progress().agent, progress().status, progress().title], ['charlie','working','Release train review'])
+  assert.equal(progress().session, undefined)
+  assert.equal(r.progress(['step','abc123','done']).code, 0)
+  assert.equal(progress().status, 'done')
+})

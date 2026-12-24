@@ -168,6 +168,7 @@
   const STAGES = {
     brief: ['Picked up in Claude Code', 'Dom reads the product and writes the brief', 'You answer his questions and approve', 'The brief is saved'],
     plan: ['Picked up in Claude Code', 'Sam reads the brief and the code', 'You agree on order and risks', 'The plan is saved'],
+    ceremony: ['Request received', 'Charlie reviews the board', 'Review complete'],
     report: ['Picked up in Claude Code', 'Sam reads all records', 'The report is ready in Claude Code'],
   }
   const clock = (iso) => new Date(iso).toLocaleTimeString([], { timeStyle: 'short' })
@@ -193,10 +194,10 @@
     const at = { sent: 0, working: 1, you: 2, done: end + 1, stopped: -1 }[x.status]
     // When a stage was entered last, for example after going back to Dom with a change.
     const when = (status) => x.steps.filter((s) => s.status === status).at(-1)?.at
-    const times = [x.steps[0].status === 'sent' ? null : x.steps[0].at, when('working'), x.kind === 'report' ? when('done') : when('you'), when('done')]
+    const times = [x.steps[0].status === 'sent' ? null : x.steps[0].at, when('working'), ['report', 'ceremony'].includes(x.kind) ? when('done') : when('you'), when('done')]
     const late = Date.now() - Date.parse(x.steps.at(-1).at)
     const say = { sent: late > 600000 ? 'I have not heard anything yet. Did you send the command in Claude Code?' : 'Send the command in Claude Code, then I start.', working: x.kind === 'brief' ? 'Give me a few minutes. I read before I write.' : x.kind === 'plan' ? 'I am looking for what depends on what.' : 'I am collecting the facts.',
-      you: x.kind === 'brief' ? 'Your turn! I have a brief and maybe a few questions.' : 'Your turn! Please look at the order and the risks.', done: x.kind === 'report' ? 'Your report is ready.' : x.kind === 'brief' ? 'Done. The brief is saved.' : 'Done. The plan is saved.', stopped: 'We stopped this one. Nothing was saved.' }[x.status]
+      you: x.kind === 'brief' ? 'Your turn! I have a brief and maybe a few questions.' : 'Your turn! Please look at the order and the risks.', done: ['report', 'ceremony'].includes(x.kind) ? 'Your report is ready.' : x.kind === 'brief' ? 'Done. The brief is saved.' : 'Done. The plan is saved.', stopped: 'We stopped this one. Nothing was saved.' }[x.status]
     const b = x.result && d.briefs.find((r) => r.id === x.result)
     const first = !was || $('follow').dataset.code !== code
     $('follow').dataset.code = code
@@ -209,7 +210,7 @@
           ['working', 'you'].includes(x.status) && late > QUIET && h('p', { class: 'empty' }, `No news since ${ago(x.steps.at(-1).at)}. The session may have ended.`),
           h('div', { class: 'row' },
             x.status === 'sent' && mine && [go('Open Claude Code again', mine.command), copy(mine.command)],
-            x.session?.startsWith('https://claude.ai/code/') && h('a', { class: `go${x.status === 'you' || x.kind === 'report' ? '' : ' quiet'}`, href: x.session, target: '_blank', rel: 'noopener' }, x.status === 'you' ? 'Answer in Claude Code' : 'Open the session'))),
+            x.session?.startsWith('https://claude.ai/code/') && h('a', { class: `go${x.status === 'you' || ['report', 'ceremony'].includes(x.kind) ? '' : ' quiet'}`, href: x.session, target: '_blank', rel: 'noopener' }, x.status === 'you' ? 'Answer in Claude Code' : 'Open the session'))),
       ),
       b && h('section', { class: 'result' }, h('h2', null, x.kind === 'plan' ? 'The plan' : 'The brief'), h('p', null, b.problem),
         h('ol', { class: 'pieces' }, b.slices.map((s) => h('li', null, h('h3', null, `${s.n}. ${s.title}`, s.size && h('span', { class: 'size' }, `Size ${s.size}`)), h('p', null, x.kind === 'plan' && s.reason ? s.reason : s.goal), s.dependsOn.length > 0 && h('p', null, `Starts after slice ${s.dependsOn.join(' and ')} is released.`), x.kind === 'brief' && s.criteria && h('details', { id: `c-${s.n}` }, h('summary', null, 'Acceptance criteria'), h('ol', null, s.criteria.map((c) => h('li', null, c))))))),
@@ -312,7 +313,7 @@
         jobs.map((j) => { const s = stand(j); return h('div', { class: 'row' }, go(`${s.go[0]}: ${j.title}`, s.go[1])) }),
         id === 'tess' && !jobs.length && h('p', { class: 'empty' }, 'There is nothing to test yet. I get a job when Max hands one over.'),
         part,
-        (id === 'dom' || id === 'sam') && recent(id).length > 0 && [h('h3', { class: 'latest' }, 'Latest requests'), recent(id).map((x) => h('button', { type: 'button', class: 'quiet wide', on: () => { dialog.close(); location.hash = x.code } }, `${x.title}: ${WORD[x.status]}`))],
+        (['dom', 'sam', 'charlie'].includes(id)) && recent(id).length > 0 && [h('h3', { class: 'latest' }, 'Latest requests'), recent(id).map((x) => h('button', { type: 'button', class: 'quiet wide', on: () => { dialog.close(); location.hash = x.code } }, `${x.title}: ${WORD[x.status]}`))],
         id === 'otto' && data.incidents.filter((x) => x.status === 'open').map((x) => h('div', { class: 'row' }, go(`Work on: ${x.title}`, `/check-live ${x.product} ${x.environment} ${x.id}`), go('Give the fix to Max', `/develop ${x.product} ${x.id}`, true))),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', on: () => dialog.close() }, 'Close'))))
     dialog.showModal()
